@@ -6,9 +6,8 @@
 //   POST  /api/items                          agent only (X-Agent-Key header): array of items, upsert by id
 //   PATCH /api/items/<id>                     page: {"status": "...", "child": "...", "by": "name"}
 //
-// Housekeeping runs on every list request: open items whose last date has passed move to
-// Dismissed (status_by "expired"); completed/dismissed items are deleted 30 days after the
-// later of their last date and their status change. New items whose dates are all past are skipped.
+// Housekeeping runs on every list request: completed/dismissed items are deleted 30 days after
+// the later of their last date and their status change. Open items stay open, even past their date. New items whose dates are all past are skipped.
 //
 // .htaccess rewrites /api/items[/<id>] to api.php?id=<id>. api.php works directly too
 // (api.php, api.php?id=<id>) for hosts without rewrites.
@@ -156,8 +155,8 @@ function last_date(array $it): ?string {
 
 function today(): string { return date('Y-m-d'); }
 
-// 1. Open items whose last date has passed move to Dismissed, marked as expired.
-// 2. Completed and dismissed items are deleted 30 days after the later of their
+// Open items always stay open until a person marks them done or dismissed.
+// Completed and dismissed items are deleted 30 days after the later of their
 //    last date and the day their status changed, so the list stays about what's coming.
 function housekeep(array $items, bool &$changed): array {
     $today = today();
@@ -165,9 +164,11 @@ function housekeep(array $items, bool &$changed): array {
     $keep = [];
     foreach ($items as $it) {
         $last = last_date($it);
-        if ($it['status'] === 'open' && $last && $last < $today) {
-            $it['status'] = 'dismissed';
-            $it['status_by'] = 'expired';
+        // Items stay open until a person ticks them, even past their date.
+        // (Undo the old auto-expiry for any item it moved.)
+        if ($it['status'] === 'dismissed' && ($it['status_by'] ?? null) === 'expired') {
+            $it['status'] = 'open';
+            $it['status_by'] = null;
             $it['status_changed_at'] = now_iso();
             $it['updated_at'] = now_iso();
             $changed = true;

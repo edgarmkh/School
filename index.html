@@ -71,6 +71,7 @@
   .bad { color: var(--unclear); font-weight: 600; }
   .actions { display: flex; gap: 8px; margin-top: 10px; }
   .actions button { flex: 1; border-radius: 9px; padding: 9px; font-size: 15px; font-weight: 600; cursor: pointer; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  .actions .back { color: var(--brand); border-color: var(--brand); }
   .actions .done { background: var(--done); border-color: var(--done); color: #fff; }
   .actions .dis { color: #b42318; border-color: #f0a9a0; background: #fff5f4; }
   @media (prefers-color-scheme: dark) { .actions .dis { color: #ffb4a9; border-color: #7a2e26; background: #2a1715; } }
@@ -130,6 +131,7 @@ function gmailLink(src) {
 let items = [];
 let tab = 'open';
 let childFilter = 'all';
+let sortBy = localStorage.getItem('sortBy') || 'moved';
 let lastSync = null;
 
 const $ = (s) => document.querySelector(s);
@@ -147,6 +149,7 @@ function fmtDate(d) {
   if (n === -1) return 'Yesterday';
   return label;
 }
+function lastDate(it) { return [it.due_date, it.event_date].filter(Boolean).sort().pop() || null; }
 function keyDate(it) {
   // The date that matters most for sorting: the earliest of due date and event date.
   return [it.due_date, it.event_date].filter(Boolean).sort()[0] || null;
@@ -243,7 +246,10 @@ function card(it) {
   }
   if (it.type) parts.push(`<span>${esc(TYPE_NAMES[it.type] || it.type)}</span>`);
   if (it.status === 'dismissed' && it.status_by === 'expired') parts.push('<span>Expired, date passed</span>');
-  else if (it.status !== 'open' && it.status_by) parts.push(`<span>${it.status === 'completed' ? 'Done' : 'Dismissed'} by ${esc(it.status_by)}</span>`);
+  else if (it.status !== 'open') {
+    const at = it.status_changed_at ? new Date(it.status_changed_at).toLocaleString('en-GB', { timeZone: TZ, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+    parts.push(`<span>${it.status === 'completed' ? 'Done' : 'Dismissed'}${it.status_by ? ' by ' + esc(it.status_by) : ''}${at ? ' · ' + esc(at) : ''}</span>`);
+  }
 
   const src = it.source || {};
   const atts = (src.attachments || []).map(a =>
@@ -260,7 +266,7 @@ function card(it) {
 
   const btns = it.status === 'open'
     ? `<button class="done" data-act="completed">Done</button><button class="dis" data-act="dismissed">Dismiss</button>`
-    : `<button data-act="open">Move back to Open</button>`;
+    : `<button class="back" data-act="open">↩ Move back to Open</button>`;
 
   return `<div class="card ${it.status === 'open' && it.needs_check ? 'needs' : ''}" data-id="${esc(it.id)}">
     <div class="row1"><div class="title">${esc(it.title)}</div>
@@ -312,16 +318,20 @@ function render() {
     const rest = list.filter(i => !i.needs_check);
     const today = todayStr();
     const wk = new Date(Date.parse(today) + 7 * 86400000).toISOString().slice(0, 10);
-    const week = rest.filter(i => keyDate(i) && keyDate(i) <= wk).sort(byDate);
+    const overdue = rest.filter(i => lastDate(i) && lastDate(i) < today).sort(byDate);
+    const week = rest.filter(i => keyDate(i) && !overdue.includes(i) && keyDate(i) <= wk).sort(byDate);
     const later = rest.filter(i => keyDate(i) && keyDate(i) > wk).sort(byDate);
     const nodate = rest.filter(i => !keyDate(i)).sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
-    html = group('Needs your check', check, 'check') + group('Next 7 days', week) + group('Later', later) + group('No date', nodate);
+    html = group('Needs your check', check, 'check') + group('Date passed', overdue, 'check') + group('Next 7 days', week) + group('Later', later) + group('No date', nodate);
     if (!list.length) html = '<div class="empty">Nothing open. New items from school emails will appear here.</div>';
   } else {
-    list.sort((a, b) => (b.status_changed_at || '').localeCompare(a.status_changed_at || ''));
+    if (sortBy === 'deadline') list.sort((a, b) => (keyDate(a) || '9999').localeCompare(keyDate(b) || '9999'));
+    else list.sort((a, b) => (b.status_changed_at || '').localeCompare(a.status_changed_at || ''));
+    $('#filters').innerHTML += '<div style="flex-basis:100%;height:0"></div><span style="color:var(--muted);font-size:14px;align-self:center">Sort:</span>' +
+      [['moved', 'Recently moved'], ['deadline', 'By deadline']].map(([k, l]) =>
+        `<button class="chip ${sortBy === k ? 'on' : ''}" data-sort="${k}">${l}</button>`).join('');
     html = (list.length ? list.map(card).join('') : `<div class="empty">Nothing ${tab} yet.</div>`) +
-      '<div class="foot">' + (tab === 'dismissed' ? 'Open items move here when their date passes. ' : '') +
-      'Items are removed 30 days after their date.</div>';
+      '<div class="foot">Tap "Move back to Open" to undo. Items are removed 30 days after their date.</div>';
   }
   $('#list').innerHTML = html;
   $('#foot').textContent = lastSync ? 'Updated ' + lastSync.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
@@ -330,6 +340,8 @@ function render() {
 document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-tab]');
   if (t) { tab = t.dataset.tab; render(); window.scrollTo(0, 0); return; }
+  const so = e.target.closest('[data-sort]');
+  if (so) { sortBy = so.dataset.sort; localStorage.setItem('sortBy', sortBy); render(); return; }
   const f = e.target.closest('[data-f]');
   if (f) { childFilter = f.dataset.f; render(); return; }
   const g = e.target.closest('a[data-subject]');
