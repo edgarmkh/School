@@ -271,6 +271,7 @@ function card(it) {
   return `<div class="card ${it.status === 'open' && it.needs_check ? 'needs' : ''}" data-id="${esc(it.id)}">
     <div class="row1"><div class="title">${esc(it.title)}</div>
       <div class="badges"><button class="pill c-${esc(it.child)}" data-act="child" title="Change child">${esc(CHILD_NAMES[it.child] || it.child)}</button>${dateBadge(it)}</div></div>
+    ${it.status === 'open' && it.needs_check ? '<div class="meta bad">Needs your check</div>' : ''}
     <div class="meta">${parts.join('')}</div>
     ${it.prepare ? `<div class="prep">${esc(it.prepare)}</div>` : ''}
     ${unreadable ? '<div class="meta bad">An attachment could not be read</div>' : ''}
@@ -282,8 +283,9 @@ function card(it) {
 }
 
 // Date badge for the top right of a card: the deadline if there is one, otherwise the event date.
+function badgeDate(it) { return it.due_date || it.event_date || null; }
 function dateBadge(it) {
-  const d = it.due_date || it.event_date;
+  const d = badgeDate(it);
   if (!d) return '';
   const n = daysUntil(d);
   const cls = it.status !== 'open' ? 'd-past' : n <= 2 ? 'd-urgent' : n <= 7 ? 'd-soon' : 'd-later';
@@ -313,19 +315,20 @@ function render() {
 
   let html = '';
   if (tab === 'open') {
-    const byDate = (a, b) => (keyDate(a) || '9999').localeCompare(keyDate(b) || '9999');
-    const check = list.filter(i => i.needs_check).sort(byDate);
-    const rest = list.filter(i => !i.needs_check);
+    // One list, nearest date first (the date on the badge), items without a date at the end.
+    // "Needs your check" items stay in date order and are highlighted instead of grouped.
     const today = todayStr();
     const wk = new Date(Date.parse(today) + 7 * 86400000).toISOString().slice(0, 10);
-    const overdue = rest.filter(i => lastDate(i) && lastDate(i) < today).sort(byDate);
-    const week = rest.filter(i => keyDate(i) && !overdue.includes(i) && keyDate(i) <= wk).sort(byDate);
-    const later = rest.filter(i => keyDate(i) && keyDate(i) > wk).sort(byDate);
-    const nodate = rest.filter(i => !keyDate(i)).sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
-    html = group('Needs your check', check, 'check') + group('Date passed', overdue, 'check') + group('Next 7 days', week) + group('Later', later) + group('No date', nodate);
+    const sorted = list.slice().sort((a, b) => (badgeDate(a) || '9999').localeCompare(badgeDate(b) || '9999')
+      || (a.title || '').localeCompare(b.title || ''));
+    const passed = sorted.filter(i => badgeDate(i) && badgeDate(i) < today);
+    const week = sorted.filter(i => badgeDate(i) && badgeDate(i) >= today && badgeDate(i) <= wk);
+    const later = sorted.filter(i => badgeDate(i) && badgeDate(i) > wk);
+    const nodate = sorted.filter(i => !badgeDate(i));
+    html = group('Date passed', passed, 'check') + group('Next 7 days', week) + group('Later', later) + group('No date', nodate);
     if (!list.length) html = '<div class="empty">Nothing open. New items from school emails will appear here.</div>';
   } else {
-    if (sortBy === 'deadline') list.sort((a, b) => (keyDate(a) || '9999').localeCompare(keyDate(b) || '9999'));
+    if (sortBy === 'deadline') list.sort((a, b) => (badgeDate(a) || '9999').localeCompare(badgeDate(b) || '9999'));
     else list.sort((a, b) => (b.status_changed_at || '').localeCompare(a.status_changed_at || ''));
     $('#filters').innerHTML += '<div style="flex-basis:100%;height:0"></div><span style="color:var(--muted);font-size:14px;align-self:center">Sort:</span>' +
       [['moved', 'Recently moved'], ['deadline', 'By deadline']].map(([k, l]) =>
