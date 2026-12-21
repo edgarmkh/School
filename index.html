@@ -62,7 +62,11 @@
   .actions { display: flex; gap: 8px; margin-top: 10px; }
   .actions button { flex: 1; border-radius: 9px; padding: 9px; font-size: 15px; font-weight: 600; cursor: pointer; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
   .actions .done { background: var(--done); border-color: var(--done); color: #fff; }
-  .actions .dis { color: var(--dismiss); }
+  .actions .dis { color: #b42318; border-color: #f0a9a0; background: #fff5f4; }
+  @media (prefers-color-scheme: dark) { .actions .dis { color: #ffb4a9; border-color: #7a2e26; background: #2a1715; } }
+  .actions button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  .actions button:active { transform: scale(.98); opacity: .85; }
+  a.mail { color: var(--brand); font-weight: 600; text-decoration: none; }
   .empty { text-align: center; color: var(--muted); padding: 40px 10px; }
   .foot { text-align: center; color: var(--muted); font-size: 12px; margin-top: 20px; }
   .menu { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: flex; align-items: flex-end; justify-content: center; z-index: 20; }
@@ -100,6 +104,13 @@ const TYPE_NAMES = { event: 'Event', deadline: 'Deadline', form: 'Form', payment
   dress_up: 'Dress-up', holiday: 'Holiday', info: 'Info' };
 const API = 'api.php';
 const TZ = 'Asia/Dubai';
+
+// Link to the original email. Prefer the link the agent sends; otherwise build one from the message id.
+function gmailLink(src) {
+  if (src.gmail_url && src.gmail_url.startsWith('https://mail.google.com/')) return src.gmail_url;
+  if (src.gmail_message_id) return 'https://mail.google.com/mail/u/0/#all/' + encodeURIComponent(src.gmail_message_id);
+  return null;
+}
 
 let items = [];
 let tab = 'open';
@@ -225,6 +236,7 @@ function card(it) {
   const unreadable = (src.attachments || []).some(a => a.readable === false);
   const info = [
     src.subject && `<p>Email: <b>${esc(src.subject)}</b></p>`,
+    gmailLink(src) && `<p><a class="mail" href="${esc(gmailLink(src))}" target="_blank" rel="noopener">Open the email in Gmail ↗</a></p>`,
     (src.from || src.received_at) && `<p>${esc(src.from || '')}${src.received_at ? ' · ' + esc(new Date(src.received_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })) : ''}</p>`,
     atts,
     it.child_reason && `<p>Why ${esc(CHILD_NAMES[it.child])}: ${esc(it.child_reason)}${it.child_set_by ? ' (changed by ' + esc(it.child_set_by) + ')' : ''}</p>`,
@@ -241,7 +253,7 @@ function card(it) {
     <div class="meta">${parts.join('')}</div>
     ${it.prepare ? `<div class="prep">${esc(it.prepare)}</div>` : ''}
     ${unreadable ? '<div class="meta bad">An attachment could not be read</div>' : ''}
-    <details><summary>Source</summary>${info}</details>
+    <details><summary>Source${gmailLink(src) ? ` · <a class="mail" href="${esc(gmailLink(src))}" target="_blank" rel="noopener">Open email ↗</a>` : ''}</summary>${info}</details>
     <div class="actions">${btns}</div>
   </div>`;
 }

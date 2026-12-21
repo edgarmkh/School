@@ -24,3 +24,6 @@ Edit `CHILD_NAMES` at the top of the script in `index.html`.
 - An open item whose last date (the later of `event_date` and `due_date`) has passed moves to Dismissed with `status_by: "expired"`.
 - Completed and dismissed items are deleted 30 days after the later of their last date and their status change.
 - `POST /api/items` skips new items whose dates have all passed. They are listed under `skipped` in the response. Items with no date are always added.
+
+## Link to the email
+Send `source.gmail_url` (must start with `https://mail.google.com/`), e.g. `https://mail.google.com/mail/u/?authuser=<school mailbox>#all/<gmail_message_id>`, so the link opens the right Gmail account. Without it the page links to `https://mail.google.com/mail/u/0/#all/<gmail_message_id>`.

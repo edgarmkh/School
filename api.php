@@ -88,6 +88,12 @@ function time_or_null($v): ?string {
     return ($t && preg_match('/^\d{2}:\d{2}$/', $t)) ? $t : null;
 }
 
+// Only accept links into Gmail itself.
+function gmail_url($v): ?string {
+    $u = str($v, 500);
+    return ($u && str_starts_with($u, 'https://mail.google.com/')) ? $u : null;
+}
+
 function pick($v, array $allowed, string $default): string {
     $s = strtolower(str($v) ?? '');
     return in_array($s, $allowed, true) ? $s : $default;
@@ -129,6 +135,7 @@ function clean_item(array $in): array {
         'needs_check' => $needs,
         'source' => [
             'gmail_message_id' => str($src['gmail_message_id'] ?? null, 100),
+            'gmail_url' => gmail_url($src['gmail_url'] ?? null),
             'subject' => str($src['subject'] ?? null, 300),
             'from' => str($src['from'] ?? null, 200),
             'received_at' => str($src['received_at'] ?? null, 40),
