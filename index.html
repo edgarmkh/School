@@ -432,9 +432,10 @@ function openViewer(url, name) {
           pages.appendChild(wrap);
           await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
           // Keep the PDF's own links (such as "Click here to book") tappable.
-          for (const a of await page.getAnnotations()) {
+          for (const a of await page.getAnnotations().catch(() => [])) {
             if (a.subtype !== 'Link' || !a.url || !/^https?:|^mailto:/i.test(a.url)) continue;
-            const [x1, y1, x2, y2] = vp.convertToViewportRectangle(a.rect);
+            const t = vp.transform, pt = (x, y) => [t[0] * x + t[2] * y + t[4], t[1] * x + t[3] * y + t[5]];
+            const [x1, y1] = pt(a.rect[0], a.rect[1]), [x2, y2] = pt(a.rect[2], a.rect[3]);
             const l = document.createElement('a');
             l.className = 'vlink'; l.href = a.url; l.target = '_blank'; l.rel = 'noopener';
             Object.assign(l.style, {
