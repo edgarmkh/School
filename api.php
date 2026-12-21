@@ -1,0 +1,233 @@
+<?php
+// School tracker API. One shared list, stored in data/items.json.
+// Follows /mnt/project-files/school-agent/data-contract.md (version 1).
+//
+//   GET   /api/items[?since=ISO&status=open]  list items (open to anyone with the link)
+//   POST  /api/items                          agent only (X-Agent-Key header): array of items, upsert by id
+//   PATCH /api/items/<id>                     page: {"status": "...", "child": "...", "by": "name"}
+//
+// .htaccess rewrites /api/items[/<id>] to api.php?id=<id>. api.php works directly too
+// (api.php, api.php?id=<id>) for hosts without rewrites.
+
+require __DIR__ . '/config.php';
+date_default_timezone_set(APP_TZ);
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
+header('X-Robots-Tag: noindex, nofollow');
+
+const STATUSES = ['open', 'completed', 'dismissed'];
+const CHILDREN = ['year5', 'year2', 'both', 'unclear'];
+const CONFIDENCE = ['high', 'medium', 'low'];
+const TYPES = ['event', 'deadline', 'form', 'payment', 'bring', 'dress_up', 'holiday', 'info'];
+
+function out($data, int $code = 200): void {
+    http_response_code($code);
+    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
+function fail(string $msg, int $code = 400): void { out(['ok' => false, 'error' => $msg], $code); }
+
+function now_iso(): string { return gmdate('Y-m-d\TH:i:s\Z'); }
+
+// Open the data file with an exclusive lock and return [handle, items].
+function load_locked(): array {
+    if (!is_dir(dirname(DATA_FILE))) mkdir(dirname(DATA_FILE), 0750, true);
+    $fh = fopen(DATA_FILE, 'c+');
+    if (!$fh) fail('Cannot open data file', 500);
+    flock($fh, LOCK_EX);
+    $items = json_decode(stream_get_contents($fh) ?: '[]', true);
+    return [$fh, is_array($items) ? $items : []];
+}
+
+function save_unlock($fh, array $items): void {
+    ftruncate($fh, 0);
+    rewind($fh);
+    fwrite($fh, json_encode(array_values($items), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT));
+    fflush($fh);
+    flock($fh, LOCK_UN);
+    fclose($fh);
+}
+
+function unlock($fh): void { flock($fh, LOCK_UN); fclose($fh); }
+
+function read_items(): array {
+    if (!file_exists(DATA_FILE)) return [];
+    $fh = fopen(DATA_FILE, 'r');
+    flock($fh, LOCK_SH);
+    $raw = stream_get_contents($fh);
+    unlock($fh);
+    $items = json_decode($raw ?: '[]', true);
+    return is_array($items) ? $items : [];
+}
+
+function body() {
+    $b = json_decode(file_get_contents('php://input') ?: '', true);
+    if (!is_array($b)) fail('Body must be JSON');
+    return $b;
+}
+
+function str($v, int $max = 2000): ?string {
+    if ($v === null || $v === '' || !is_scalar($v)) return null;
+    $s = trim((string)$v);
+    return $s === '' ? null : mb_substr($s, 0, $max);
+}
+
+function date_or_null($v): ?string {
+    $d = str($v, 10);
+    return ($d && preg_match('/^\d{4}-\d{2}-\d{2}$/', $d)) ? $d : null;
+}
+
+function time_or_null($v): ?string {
+    $t = str($v, 5);
+    return ($t && preg_match('/^\d{2}:\d{2}$/', $t)) ? $t : null;
+}
+
+function pick($v, array $allowed, string $default): string {
+    $s = strtolower(str($v) ?? '');
+    return in_array($s, $allowed, true) ? $s : $default;
+}
+
+// Clean an incoming agent item. Returns [item, error].
+function clean_item(array $in): array {
+    $id = str($in['id'] ?? null, 200);
+    $title = str($in['title'] ?? null, 300);
+    if (!$id) return [null, 'missing id'];
+    if (!$title) return [null, "item $id: missing title"];
+    $child = pick($in['child'] ?? null, CHILDREN, 'unclear');
+    $conf = pick($in['confidence'] ?? null, CONFIDENCE, 'medium');
+    $src = is_array($in['source'] ?? null) ? $in['source'] : [];
+    $atts = [];
+    foreach ((is_array($src['attachments'] ?? null) ? $src['attachments'] : []) as $a) {
+        if (!is_array($a)) continue;
+        $atts[] = [
+            'name' => str($a['name'] ?? null, 200),
+            'summary' => str($a['summary'] ?? null, 1000),
+            'readable' => ($a['readable'] ?? true) !== false,
+        ];
+    }
+    $needs = array_key_exists('needs_check', $in)
+        ? (bool)$in['needs_check']
+        : ($child === 'unclear' || $conf === 'low');
+    return [[
+        'id' => $id,
+        'title' => $title,
+        'child' => $child,
+        'child_reason' => str($in['child_reason'] ?? null, 500),
+        'type' => pick($in['type'] ?? null, TYPES, 'info'),
+        'event_date' => date_or_null($in['event_date'] ?? null),
+        'event_time' => time_or_null($in['event_time'] ?? null),
+        'due_date' => date_or_null($in['due_date'] ?? null),
+        'remind_on' => date_or_null($in['remind_on'] ?? null),
+        'prepare' => str($in['prepare'] ?? null, 4000),
+        'confidence' => $conf,
+        'needs_check' => $needs,
+        'source' => [
+            'gmail_message_id' => str($src['gmail_message_id'] ?? null, 100),
+            'subject' => str($src['subject'] ?? null, 300),
+            'from' => str($src['from'] ?? null, 200),
+            'received_at' => str($src['received_at'] ?? null, 40),
+            'attachments' => $atts,
+        ],
+    ], null];
+}
+
+$method = $_SERVER['REQUEST_METHOD'];
+$id = isset($_GET['id']) && $_GET['id'] !== '' ? rawurldecode($_GET['id']) : null;
+
+// ---- GET /api/items ----
+if ($method === 'GET') {
+    $items = read_items();
+    $status = $_GET['status'] ?? null;
+    $since = isset($_GET['since']) ? strtotime($_GET['since']) : null;
+    if (isset($_GET['since']) && $since === false) fail('since must be an ISO time');
+    $items = array_values(array_filter($items, function ($it) use ($status, $since, $id) {
+        if ($id !== null && $it['id'] !== $id) return false;
+        if ($status && $it['status'] !== $status) return false;
+        if ($since && strtotime($it['updated_at']) < $since) return false;
+        return true;
+    }));
+    out(['ok' => true, 'items' => $items, 'server_time' => now_iso()]);
+}
+
+// ---- POST /api/items (agent) ----
+if ($method === 'POST' && $id === null) {
+    $key = $_SERVER['HTTP_X_AGENT_KEY'] ?? '';
+    if (!hash_equals(AGENT_KEY, $key)) fail('Wrong or missing X-Agent-Key', 401);
+    $b = body();
+    $incoming = array_is_list($b) ? $b : ($b['items'] ?? null);
+    if (!is_array($incoming)) fail('Body must be an array of items');
+    if (count($incoming) > 500) fail('At most 500 items per call');
+
+    [$fh, $items] = load_locked();
+    $byId = [];
+    foreach ($items as $i => $it) $byId[$it['id']] = $i;
+    $created = []; $updated = []; $errors = [];
+    foreach ($incoming as $raw) {
+        if (!is_array($raw)) { $errors[] = 'item is not an object'; continue; }
+        [$item, $err] = clean_item($raw);
+        if ($err) { $errors[] = $err; continue; }
+        $now = now_iso();
+        if (isset($byId[$item['id']])) {
+            $old = $items[$byId[$item['id']]];
+            // The agent refreshes details but never overrides what a person decided.
+            $merged = array_merge($old, $item);
+            $merged['status'] = $old['status'];
+            $merged['status_changed_at'] = $old['status_changed_at'] ?? null;
+            $merged['status_by'] = $old['status_by'] ?? null;
+            if (!empty($old['child_set_by'])) {
+                $merged['child'] = $old['child'];
+                $merged['needs_check'] = $old['needs_check'];
+            }
+            $merged['child_set_by'] = $old['child_set_by'] ?? null;
+            $merged['created_at'] = $old['created_at'];
+            $merged['updated_at'] = $now;
+            $items[$byId[$item['id']]] = $merged;
+            $updated[] = $item['id'];
+        } else {
+            $item += [
+                'status' => 'open', 'status_changed_at' => null, 'status_by' => null,
+                'child_set_by' => null, 'created_at' => $now, 'updated_at' => $now,
+            ];
+            $items[] = $item;
+            $byId[$item['id']] = count($items) - 1;
+            $created[] = $item['id'];
+        }
+    }
+    save_unlock($fh, $items);
+    out(['ok' => true, 'created' => $created, 'updated' => $updated, 'errors' => $errors]);
+}
+
+// ---- PATCH /api/items/<id> (page) ----
+// POST with an id is accepted too, for hosts that block PATCH.
+if (($method === 'PATCH' || $method === 'POST') && $id !== null) {
+    $b = body();
+    $by = str($b['by'] ?? null, 40) ?? 'someone';
+    if (isset($b['status']) && !in_array($b['status'], STATUSES, true)) fail('bad status');
+    if (isset($b['child']) && !in_array($b['child'], CHILDREN, true)) fail('bad child');
+    if (!isset($b['status']) && !isset($b['child'])) fail('send status or child');
+
+    [$fh, $items] = load_locked();
+    foreach ($items as $i => $it) {
+        if ($it['id'] !== $id) continue;
+        $now = now_iso();
+        if (isset($b['status']) && $b['status'] !== $it['status']) {
+            $it['status'] = $b['status'];
+            $it['status_by'] = $b['status'] === 'open' ? null : $by;
+            $it['status_changed_at'] = $now;
+        }
+        if (isset($b['child'])) {
+            $it['child'] = $b['child'];
+            $it['child_set_by'] = $by;
+            if ($b['child'] !== 'unclear') $it['needs_check'] = false;
+        }
+        $it['updated_at'] = $now;
+        $items[$i] = $it;
+        save_unlock($fh, $items);
+        out(['ok' => true, 'item' => $it]);
+    }
+    unlock($fh);
+    fail('no such item', 404);
+}
+
+fail('Unsupported request', 405);

@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1f4e79">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="School">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>School tracker</title>
+<style>
+  :root {
+    --bg: #f4f6f9; --card: #fff; --ink: #1c2430; --muted: #667085; --line: #e3e7ee;
+    --brand: #1f4e79; --y5: #7a4cc2; --y2: #138a72; --both: #b06a00; --unclear: #c2410c;
+    --done: #15803d; --dismiss: #6b7280; --warn: #fff4e5; --warn-line: #f5c27a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #11161d; --card: #1a212b; --ink: #e8edf3; --muted: #98a2b3; --line: #2a3441;
+      --brand: #6ea8e0; --warn: #2b2216; --warn-line: #8a6326; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--ink); padding-bottom: env(safe-area-inset-bottom); }
+  header { position: sticky; top: 0; z-index: 5; background: var(--brand); color: #fff;
+    padding: calc(10px + env(safe-area-inset-top)) 16px 0; }
+  @media (prefers-color-scheme: dark) { header { background: #16304a; } }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  h1 { font-size: 19px; margin: 0; }
+  .who { background: rgba(255,255,255,.15); border: 0; color: #fff; border-radius: 999px;
+    padding: 5px 12px; font-size: 14px; cursor: pointer; }
+  nav { display: flex; gap: 4px; margin-top: 10px; }
+  nav button { flex: 1; background: none; border: 0; color: rgba(255,255,255,.75); font-size: 15px;
+    padding: 10px 4px 12px; border-bottom: 3px solid transparent; cursor: pointer; }
+  nav button.on { color: #fff; border-bottom-color: #fff; font-weight: 600; }
+  nav .n { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border-radius: 999px;
+    background: rgba(255,255,255,.2); font-size: 12px; line-height: 20px; }
+  main { max-width: 760px; margin: 0 auto; padding: 12px 12px 40px; }
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0 12px; }
+  .chip { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px;
+    padding: 5px 12px; font-size: 14px; cursor: pointer; }
+  .chip.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 18px 4px 8px; }
+  h2.check { color: var(--unclear); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+  .card.needs { background: var(--warn); border-color: var(--warn-line); }
+  .row1 { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
+  .title { font-weight: 600; font-size: 16px; }
+  .pill { flex: none; font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 9px; color: #fff; border: 0; cursor: pointer; }
+  .c-year5 { background: var(--y5); } .c-year2 { background: var(--y2); }
+  .c-both { background: var(--both); } .c-unclear { background: var(--unclear); }
+  .meta { color: var(--muted); font-size: 14px; margin-top: 4px; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  .meta b { color: var(--ink); font-weight: 600; }
+  .soon { color: var(--unclear) !important; }
+  .prep { margin-top: 8px; white-space: pre-wrap; }
+  details { margin-top: 8px; font-size: 14px; color: var(--muted); }
+  summary { cursor: pointer; }
+  details p { margin: 6px 0; }
+  .bad { color: var(--unclear); font-weight: 600; }
+  .actions { display: flex; gap: 8px; margin-top: 10px; }
+  .actions button { flex: 1; border-radius: 9px; padding: 9px; font-size: 15px; font-weight: 600; cursor: pointer; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  .actions .done { background: var(--done); border-color: var(--done); color: #fff; }
+  .actions .dis { color: var(--dismiss); }
+  .empty { text-align: center; color: var(--muted); padding: 40px 10px; }
+  .foot { text-align: center; color: var(--muted); font-size: 12px; margin-top: 20px; }
+  .menu { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: flex; align-items: flex-end; justify-content: center; z-index: 20; }
+  .sheet { background: var(--card); width: 100%; max-width: 480px; border-radius: 16px 16px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
+  .sheet h3 { margin: 0 0 10px; font-size: 16px; }
+  .sheet button, .sheet input { display: block; width: 100%; margin: 6px 0; padding: 12px; font-size: 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); text-align: left; }
+  .sheet .primary { background: var(--brand); color: #fff; text-align: center; border: 0; }
+  .toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--ink); color: var(--bg);
+    padding: 10px 14px; border-radius: 10px; font-size: 14px; display: flex; gap: 14px; align-items: center; z-index: 30; }
+  .toast button { background: none; border: 0; color: var(--bg); font-weight: 700; text-decoration: underline; cursor: pointer; font-size: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1>School tracker</h1>
+    <button class="who" id="who"></button>
+  </div>
+  <nav id="tabs">
+    <button data-tab="open">Open<span class="n" id="n-open">0</span></button>
+    <button data-tab="completed">Completed<span class="n" id="n-completed">0</span></button>
+    <button data-tab="dismissed">Dismissed<span class="n" id="n-dismissed">0</span></button>
+  </nav>
+</header>
+<main>
+  <div class="filters" id="filters"></div>
+  <div id="list"></div>
+  <div class="foot" id="foot"></div>
+</main>
+
+<script>
+// Display names for the child codes the agent sends. Change the labels here to the kids' names if you like.
+const CHILD_NAMES = { year5: 'Year 5', year2: 'Year 2', both: 'Both', unclear: 'Unclear' };
+const TYPE_NAMES = { event: 'Event', deadline: 'Deadline', form: 'Form', payment: 'Payment', bring: 'Bring',
+  dress_up: 'Dress-up', holiday: 'Holiday', info: 'Info' };
+const API = 'api.php';
+const TZ = 'Asia/Dubai';
+
+let items = [];
+let tab = 'open';
+let childFilter = 'all';
+let lastSync = null;
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const me = () => localStorage.getItem('who') || '';
+
+function todayStr() { return new Date().toLocaleDateString('en-CA', { timeZone: TZ }); }
+function daysUntil(d) { return Math.round((Date.parse(d) - Date.parse(todayStr())) / 86400000); }
+function fmtDate(d) {
+  if (!d) return '';
+  const n = daysUntil(d);
+  const label = new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  if (n === 0) return 'Today';
+  if (n === 1) return 'Tomorrow';
+  if (n === -1) return 'Yesterday';
+  return label;
+}
+function keyDate(it) {
+  // The date that matters most for sorting: the earliest of due date and event date.
+  return [it.due_date, it.event_date].filter(Boolean).sort()[0] || null;
+}
+
+async function load() {
+  try {
+    const r = await fetch(API, { cache: 'no-store' });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.error);
+    items = j.items;
+    lastSync = new Date();
+    render();
+  } catch (e) {
+    $('#foot').textContent = 'Could not reach the server. Showing the last list loaded.';
+  }
+}
+
+async function patch(id, body) {
+  const r = await fetch(API + '?id=' + encodeURIComponent(id), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...body, by: me() || 'someone' })
+  });
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error);
+  const i = items.findIndex(x => x.id === id);
+  if (i >= 0) items[i] = j.item;
+  render();
+}
+
+async function setStatus(id, status) {
+  const prev = items.find(x => x.id === id)?.status;
+  try {
+    await patch(id, { status });
+    const words = { completed: 'Marked done', dismissed: 'Dismissed', open: 'Moved back to Open' };
+    toast(words[status], prev && prev !== status ? () => patch(id, { status: prev }) : null);
+  } catch (e) { toast('That did not save. Try again.'); }
+}
+
+function toast(msg, undo) {
+  document.querySelector('.toast')?.remove();
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.innerHTML = `<span>${esc(msg)}</span>` + (undo ? '<button>Undo</button>' : '');
+  if (undo) t.querySelector('button').onclick = () => { t.remove(); undo().catch(() => toast('Undo did not save.')); };
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 5000);
+}
+
+function sheet(title, buttons) {
+  const m = document.createElement('div');
+  m.className = 'menu';
+  m.innerHTML = `<div class="sheet"><h3>${esc(title)}</h3></div>`;
+  const s = m.querySelector('.sheet');
+  for (const b of buttons) {
+    const el = document.createElement(b.input ? 'input' : 'button');
+    if (b.input) { el.placeholder = b.input; el.value = b.value || ''; }
+    else { el.textContent = b.label; if (b.primary) el.className = 'primary'; el.onclick = () => { b.onClick?.(m); if (!b.keep) m.remove(); }; }
+    s.appendChild(el);
+  }
+  m.onclick = (e) => { if (e.target === m) m.remove(); };
+  document.body.appendChild(m);
+  return m;
+}
+
+function chooseChild(id) {
+  sheet('Which child is this for?', [
+    ...['year5', 'year2', 'both', 'unclear'].map(c => ({
+      label: CHILD_NAMES[c], onClick: () => patch(id, { child: c }).then(() => toast('Updated')).catch(() => toast('That did not save.'))
+    })),
+    { label: 'Cancel' }
+  ]);
+}
+
+function askName(force) {
+  const m = sheet(force ? 'Who is using this phone?' : 'Change name', [
+    { input: 'Your first name', value: me() },
+    { label: 'Save', primary: true, keep: true, onClick: (m) => {
+        const v = m.querySelector('input').value.trim();
+        if (!v) return;
+        localStorage.setItem('who', v); m.remove(); render();
+      } }
+  ]);
+  if (force) m.onclick = null;
+  setTimeout(() => m.querySelector('input').focus(), 50);
+}
+
+function card(it) {
+  const parts = [];
+  if (it.event_date) parts.push(`<span>${esc(TYPE_NAMES[it.type] === 'Holiday' ? 'Holiday' : 'On')} <b>${esc(fmtDate(it.event_date))}</b>${it.event_time ? ' ' + esc(it.event_time) : ''}</span>`);
+  if (it.due_date) {
+    const n = daysUntil(it.due_date);
+    parts.push(`<span class="${it.status === 'open' && n <= 2 ? 'soon' : ''}">Due <b class="${it.status === 'open' && n <= 2 ? 'soon' : ''}">${esc(fmtDate(it.due_date))}</b></span>`);
+  }
+  if (it.type) parts.push(`<span>${esc(TYPE_NAMES[it.type] || it.type)}</span>`);
+  if (it.status !== 'open' && it.status_by) parts.push(`<span>${it.status === 'completed' ? 'Done' : 'Dismissed'} by ${esc(it.status_by)}</span>`);
+
+  const src = it.source || {};
+  const atts = (src.attachments || []).map(a =>
+    `<p>📎 ${esc(a.name || 'attachment')}${a.summary ? ': ' + esc(a.summary) : ''}${a.readable === false ? ' <span class="bad">(could not read, please open the email)</span>' : ''}</p>`).join('');
+  const unreadable = (src.attachments || []).some(a => a.readable === false);
+  const info = [
+    src.subject && `<p>Email: <b>${esc(src.subject)}</b></p>`,
+    (src.from || src.received_at) && `<p>${esc(src.from || '')}${src.received_at ? ' · ' + esc(new Date(src.received_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })) : ''}</p>`,
+    atts,
+    it.child_reason && `<p>Why ${esc(CHILD_NAMES[it.child])}: ${esc(it.child_reason)}${it.child_set_by ? ' (changed by ' + esc(it.child_set_by) + ')' : ''}</p>`,
+    `<p>Agent confidence: ${esc(it.confidence)}</p>`
+  ].filter(Boolean).join('');
+
+  const btns = it.status === 'open'
+    ? `<button class="done" data-act="completed">Done</button><button class="dis" data-act="dismissed">Dismiss</button>`
+    : `<button data-act="open">Move back to Open</button>`;
+
+  return `<div class="card ${it.status === 'open' && it.needs_check ? 'needs' : ''}" data-id="${esc(it.id)}">
+    <div class="row1"><div class="title">${esc(it.title)}</div>
+      <button class="pill c-${esc(it.child)}" data-act="child" title="Change child">${esc(CHILD_NAMES[it.child] || it.child)}</button></div>
+    <div class="meta">${parts.join('')}</div>
+    ${it.prepare ? `<div class="prep">${esc(it.prepare)}</div>` : ''}
+    ${unreadable ? '<div class="meta bad">An attachment could not be read</div>' : ''}
+    <details><summary>Source</summary>${info}</details>
+    <div class="actions">${btns}</div>
+  </div>`;
+}
+
+function group(title, list, cls) {
+  if (!list.length) return '';
+  return `<h2 class="${cls || ''}">${esc(title)} · ${list.length}</h2>` + list.map(card).join('');
+}
+
+function render() {
+  const who = me();
+  $('#who').textContent = who ? who : 'Set name';
+  for (const s of ['open', 'completed', 'dismissed'])
+    $('#n-' + s).textContent = items.filter(i => i.status === s).length;
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+
+  const chips = [['all', 'All'], ['year5', CHILD_NAMES.year5], ['year2', CHILD_NAMES.year2]];
+  $('#filters').innerHTML = chips.map(([k, l]) => `<button class="chip ${childFilter === k ? 'on' : ''}" data-f="${k}">${esc(l)}</button>`).join('');
+
+  // "Year 5" filter also shows items for both kids and unclear ones, so nothing hides.
+  let list = items.filter(i => i.status === tab &&
+    (childFilter === 'all' || i.child === childFilter || i.child === 'both' || i.child === 'unclear'));
+
+  let html = '';
+  if (tab === 'open') {
+    const byDate = (a, b) => (keyDate(a) || '9999').localeCompare(keyDate(b) || '9999');
+    const check = list.filter(i => i.needs_check).sort(byDate);
+    const rest = list.filter(i => !i.needs_check);
+    const today = todayStr();
+    const wk = new Date(Date.parse(today) + 7 * 86400000).toISOString().slice(0, 10);
+    const past = rest.filter(i => keyDate(i) && keyDate(i) < today).sort(byDate);
+    const week = rest.filter(i => keyDate(i) && keyDate(i) >= today && keyDate(i) <= wk).sort(byDate);
+    const later = rest.filter(i => keyDate(i) && keyDate(i) > wk).sort(byDate);
+    const nodate = rest.filter(i => !keyDate(i)).sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+    html = group('Needs your check', check, 'check') + group('Overdue or passed', past, 'check') +
+      group('Next 7 days', week) + group('Later', later) + group('No date', nodate);
+    if (!list.length) html = '<div class="empty">Nothing open. New items from school emails will appear here.</div>';
+  } else {
+    list.sort((a, b) => (b.status_changed_at || '').localeCompare(a.status_changed_at || ''));
+    html = list.length ? list.map(card).join('') : `<div class="empty">Nothing ${tab} yet.</div>`;
+  }
+  $('#list').innerHTML = html;
+  $('#foot').textContent = lastSync ? 'Updated ' + lastSync.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+}
+
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-tab]');
+  if (t) { tab = t.dataset.tab; render(); window.scrollTo(0, 0); return; }
+  const f = e.target.closest('[data-f]');
+  if (f) { childFilter = f.dataset.f; render(); return; }
+  const a = e.target.closest('[data-act]');
+  if (a) {
+    const id = a.closest('.card').dataset.id;
+    if (a.dataset.act === 'child') chooseChild(id); else setStatus(id, a.dataset.act);
+  }
+});
+$('#who').onclick = () => askName(false);
+
+load();
+if (!me()) askName(true);
+setInterval(load, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>

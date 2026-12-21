@@ -1,0 +1,21 @@
+# School tracker
+
+One shared list of school to-dos for two parents, fed by the school email agent. Tabs: Open, Completed, Dismissed. No login: the page lives on an unlisted Hostinger address.
+
+## Hosting
+Plain PHP 8, no database, no build step. Hostinger deploys this repository's root into `public_html` (hPanel → Websites → Manage → Advanced → Git).
+
+Private files live one folder above the site, in `school-tracker-private/`, so Git deploys never touch them:
+- `agent-key.txt`: the secret the agent sends in the `X-Agent-Key` header. Created with a random value on first use; open it in hPanel File Manager to copy it.
+- `items.json`: the shared list.
+
+## API (data contract v1)
+- `GET /api/items[?since=ISO&status=open]` lists items.
+- `POST /api/items` (header `X-Agent-Key`) takes an array of items, or `{"items":[...]}`, and upserts them by `id`. It keeps a status set on the page and a child label a person corrected. Response: `{"ok":true,"created":[...],"updated":[...],"errors":[...]}`.
+- `PATCH /api/items/<id>` with `{"status":"open|completed|dismissed","child":"year5|year2|both|unclear","by":"name"}` is what the page uses.
+- Without URL rewrites, `api.php` and `api.php?id=<id>` are the same endpoints.
+
+Item fields: `id`, `title`, `child`, `child_reason`, `type`, `event_date`, `event_time`, `due_date`, `remind_on`, `prepare`, `confidence`, `needs_check`, `source{gmail_message_id, subject, from, received_at, attachments[{name, summary, readable}]}`. The app adds `status`, `status_by`, `status_changed_at`, `child_set_by`, `created_at`, `updated_at`. If `needs_check` is left out, it is true for `unclear` or `low` confidence items.
+
+## Kids' names
+Edit `CHILD_NAMES` at the top of the script in `index.html`.
