@@ -48,6 +48,16 @@
   .card.needs { background: var(--warn); border-color: var(--warn-line); }
   .row1 { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
   .title { font-weight: 600; font-size: 16px; }
+  .badges { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+  .dpill { font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 9px; color: #fff; background: #475467; white-space: nowrap; }
+  .d-urgent { background: #d92d20; } .d-soon { background: #dc6803; } .d-later { background: #475467; } .d-past { background: #98a2b3; }
+  html, body { overscroll-behavior-y: contain; }
+  #ptr { height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 8px;
+    color: var(--muted); font-size: 14px; transition: height .2s; }
+  #ptr.drag { transition: none; }
+  #ptr .spin { width: 18px; height: 18px; border: 2px solid var(--line); border-top-color: var(--brand); border-radius: 50%; }
+  #ptr.loading .spin { animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
   .pill { flex: none; font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 9px; color: #fff; border: 0; cursor: pointer; }
   .c-year5 { background: var(--y5); } .c-year2 { background: var(--y2); }
   .c-both { background: var(--both); } .c-unclear { background: var(--unclear); }
@@ -91,6 +101,7 @@
     <button data-tab="dismissed">Dismissed<span class="n" id="n-dismissed">0</span></button>
   </nav>
 </header>
+<div id="ptr"><div class="spin"></div><span id="ptr-text">Pull to refresh</span></div>
 <main>
   <div class="filters" id="filters"></div>
   <div id="list"></div>
@@ -253,7 +264,7 @@ function card(it) {
 
   return `<div class="card ${it.status === 'open' && it.needs_check ? 'needs' : ''}" data-id="${esc(it.id)}">
     <div class="row1"><div class="title">${esc(it.title)}</div>
-      <button class="pill c-${esc(it.child)}" data-act="child" title="Change child">${esc(CHILD_NAMES[it.child] || it.child)}</button></div>
+      <div class="badges"><button class="pill c-${esc(it.child)}" data-act="child" title="Change child">${esc(CHILD_NAMES[it.child] || it.child)}</button>${dateBadge(it)}</div></div>
     <div class="meta">${parts.join('')}</div>
     ${it.prepare ? `<div class="prep">${esc(it.prepare)}</div>` : ''}
     ${unreadable ? '<div class="meta bad">An attachment could not be read</div>' : ''}
@@ -262,6 +273,17 @@ function card(it) {
       : ` · <a class="mail" href="${esc(gmailLink(src))}" target="_blank" rel="noopener">Open email ↗</a>`) : ''}</summary>${info}</details>
     <div class="actions">${btns}</div>
   </div>`;
+}
+
+// Date badge for the top right of a card: the deadline if there is one, otherwise the event date.
+function dateBadge(it) {
+  const d = it.due_date || it.event_date;
+  if (!d) return '';
+  const n = daysUntil(d);
+  const cls = it.status !== 'open' ? 'd-past' : n <= 2 ? 'd-urgent' : n <= 7 ? 'd-soon' : 'd-later';
+  const short = new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  const when = n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : short;
+  return `<span class="dpill ${cls}">${it.due_date ? 'Due ' : ''}${esc(when)}</span>`;
 }
 
 function group(title, list, cls) {
@@ -324,6 +346,44 @@ document.addEventListener('click', (e) => {
   }
 });
 $('#who').onclick = () => askName(false);
+
+// Pull down from the top to refresh (works the same on iPhone and Android).
+(() => {
+  const ptr = $('#ptr'), txt = $('#ptr-text');
+  let startY = null, dist = 0, busy = false;
+  const TRIGGER = 70;
+  window.addEventListener('touchstart', e => {
+    if (busy || window.scrollY > 0 || document.querySelector('.menu')) { startY = null; return; }
+    startY = e.touches[0].clientY; dist = 0;
+  }, { passive: true });
+  window.addEventListener('touchmove', e => {
+    if (startY === null) return;
+    dist = Math.max(0, e.touches[0].clientY - startY);
+    if (dist <= 0) return;
+    ptr.classList.add('drag');
+    ptr.style.height = Math.min(dist * 0.5, 60) + 'px';
+    txt.textContent = dist > TRIGGER ? 'Release to refresh' : 'Pull to refresh';
+    ptr.querySelector('.spin').style.transform = `rotate(${dist * 3}deg)`;
+  }, { passive: true });
+  window.addEventListener('touchend', async () => {
+    if (startY === null) return;
+    startY = null;
+    ptr.classList.remove('drag');
+    if (dist > TRIGGER) {
+      busy = true;
+      ptr.style.height = '44px'; ptr.classList.add('loading'); txt.textContent = 'Updating…';
+      ptr.querySelector('.spin').style.transform = '';
+      const t0 = Date.now();
+      await load();
+      await new Promise(r => setTimeout(r, Math.max(0, 600 - (Date.now() - t0))));
+      txt.textContent = 'Up to date';
+      setTimeout(() => { ptr.style.height = '0'; ptr.classList.remove('loading'); busy = false; }, 400);
+    } else {
+      ptr.style.height = '0';
+    }
+    dist = 0;
+  });
+})();
 
 load();
 if (!me()) askName(true);
