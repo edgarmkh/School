@@ -6,6 +6,10 @@
 //   POST  /api/items                          agent only (X-Agent-Key header): array of items, upsert by id
 //   PATCH /api/items/<id>                     page: {"status": "...", "child": "...", "by": "name"}
 //
+// Housekeeping runs on every list request: open items whose last date has passed move to
+// Dismissed (status_by "expired"); completed/dismissed items are deleted 30 days after the
+// later of their last date and their status change. New items whose dates are all past are skipped.
+//
 // .htaccess rewrites /api/items[/<id>] to api.php?id=<id>. api.php works directly too
 // (api.php, api.php?id=<id>) for hosts without rewrites.
 
@@ -18,6 +22,7 @@ header('X-Robots-Tag: noindex, nofollow');
 const STATUSES = ['open', 'completed', 'dismissed'];
 const CHILDREN = ['year5', 'year2', 'both', 'unclear'];
 const CONFIDENCE = ['high', 'medium', 'low'];
+const KEEP_DAYS = 30;
 const TYPES = ['event', 'deadline', 'form', 'payment', 'bring', 'dress_up', 'holiday', 'info'];
 
 function out($data, int $code = 200): void {
@@ -132,12 +137,53 @@ function clean_item(array $in): array {
     ], null];
 }
 
+
+// ---- Housekeeping ----
+// An item's last date: the later of its event date and due date (null if it has neither).
+function last_date(array $it): ?string {
+    $d = array_filter([$it['event_date'] ?? null, $it['due_date'] ?? null]);
+    if (!$d) return null;
+    sort($d);
+    return end($d);
+}
+
+function today(): string { return date('Y-m-d'); }
+
+// 1. Open items whose last date has passed move to Dismissed, marked as expired.
+// 2. Completed and dismissed items are deleted 30 days after the later of their
+//    last date and the day their status changed, so the list stays about what's coming.
+function housekeep(array $items, bool &$changed): array {
+    $today = today();
+    $cutoff = date('Y-m-d', strtotime("$today -" . KEEP_DAYS . ' days'));
+    $keep = [];
+    foreach ($items as $it) {
+        $last = last_date($it);
+        if ($it['status'] === 'open' && $last && $last < $today) {
+            $it['status'] = 'dismissed';
+            $it['status_by'] = 'expired';
+            $it['status_changed_at'] = now_iso();
+            $it['updated_at'] = now_iso();
+            $changed = true;
+        }
+        if ($it['status'] !== 'open') {
+            $changedDay = substr((string)($it['status_changed_at'] ?? ''), 0, 10) ?: $today;
+            $ref = max($changedDay, $last ?? '');
+            if ($ref < $cutoff) { $changed = true; continue; }
+        }
+        $keep[] = $it;
+    }
+    return $keep;
+}
+
 $method = $_SERVER['REQUEST_METHOD'];
 $id = isset($_GET['id']) && $_GET['id'] !== '' ? rawurldecode($_GET['id']) : null;
 
 // ---- GET /api/items ----
 if ($method === 'GET') {
-    $items = read_items();
+    [$fh, $items] = load_locked();
+    $changed = false;
+    $items = housekeep($items, $changed);
+    if ($changed) save_unlock($fh, $items); else unlock($fh);
     $status = $_GET['status'] ?? null;
     $since = isset($_GET['since']) ? strtotime($_GET['since']) : null;
     if (isset($_GET['since']) && $since === false) fail('since must be an ISO time');
@@ -162,7 +208,7 @@ if ($method === 'POST' && $id === null) {
     [$fh, $items] = load_locked();
     $byId = [];
     foreach ($items as $i => $it) $byId[$it['id']] = $i;
-    $created = []; $updated = []; $errors = [];
+    $created = []; $updated = []; $skipped = []; $errors = [];
     foreach ($incoming as $raw) {
         if (!is_array($raw)) { $errors[] = 'item is not an object'; continue; }
         [$item, $err] = clean_item($raw);
@@ -184,6 +230,9 @@ if ($method === 'POST' && $id === null) {
             $merged['updated_at'] = $now;
             $items[$byId[$item['id']]] = $merged;
             $updated[] = $item['id'];
+        } elseif (last_date($item) && last_date($item) < today()) {
+            // Already over: don't add it.
+            $skipped[] = $item['id'];
         } else {
             $item += [
                 'status' => 'open', 'status_changed_at' => null, 'status_by' => null,
@@ -195,7 +244,7 @@ if ($method === 'POST' && $id === null) {
         }
     }
     save_unlock($fh, $items);
-    out(['ok' => true, 'created' => $created, 'updated' => $updated, 'errors' => $errors]);
+    out(['ok' => true, 'created' => $created, 'updated' => $updated, 'skipped' => $skipped, 'errors' => $errors]);
 }
 
 // ---- PATCH /api/items/<id> (page) ----

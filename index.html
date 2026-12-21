@@ -216,7 +216,8 @@ function card(it) {
     parts.push(`<span class="${it.status === 'open' && n <= 2 ? 'soon' : ''}">Due <b class="${it.status === 'open' && n <= 2 ? 'soon' : ''}">${esc(fmtDate(it.due_date))}</b></span>`);
   }
   if (it.type) parts.push(`<span>${esc(TYPE_NAMES[it.type] || it.type)}</span>`);
-  if (it.status !== 'open' && it.status_by) parts.push(`<span>${it.status === 'completed' ? 'Done' : 'Dismissed'} by ${esc(it.status_by)}</span>`);
+  if (it.status === 'dismissed' && it.status_by === 'expired') parts.push('<span>Expired, date passed</span>');
+  else if (it.status !== 'open' && it.status_by) parts.push(`<span>${it.status === 'completed' ? 'Done' : 'Dismissed'} by ${esc(it.status_by)}</span>`);
 
   const src = it.source || {};
   const atts = (src.attachments || []).map(a =>
@@ -271,16 +272,16 @@ function render() {
     const rest = list.filter(i => !i.needs_check);
     const today = todayStr();
     const wk = new Date(Date.parse(today) + 7 * 86400000).toISOString().slice(0, 10);
-    const past = rest.filter(i => keyDate(i) && keyDate(i) < today).sort(byDate);
-    const week = rest.filter(i => keyDate(i) && keyDate(i) >= today && keyDate(i) <= wk).sort(byDate);
+    const week = rest.filter(i => keyDate(i) && keyDate(i) <= wk).sort(byDate);
     const later = rest.filter(i => keyDate(i) && keyDate(i) > wk).sort(byDate);
     const nodate = rest.filter(i => !keyDate(i)).sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
-    html = group('Needs your check', check, 'check') + group('Overdue or passed', past, 'check') +
-      group('Next 7 days', week) + group('Later', later) + group('No date', nodate);
+    html = group('Needs your check', check, 'check') + group('Next 7 days', week) + group('Later', later) + group('No date', nodate);
     if (!list.length) html = '<div class="empty">Nothing open. New items from school emails will appear here.</div>';
   } else {
     list.sort((a, b) => (b.status_changed_at || '').localeCompare(a.status_changed_at || ''));
-    html = list.length ? list.map(card).join('') : `<div class="empty">Nothing ${tab} yet.</div>`;
+    html = (list.length ? list.map(card).join('') : `<div class="empty">Nothing ${tab} yet.</div>`) +
+      '<div class="foot">' + (tab === 'dismissed' ? 'Open items move here when their date passes. ' : '') +
+      'Items are removed 30 days after their date.</div>';
   }
   $('#list').innerHTML = html;
   $('#foot').textContent = lastSync ? 'Updated ' + lastSync.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';

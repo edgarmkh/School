@@ -19,3 +19,8 @@ Item fields: `id`, `title`, `child`, `child_reason`, `type`, `event_date`, `even
 
 ## Kids' names
 Edit `CHILD_NAMES` at the top of the script in `index.html`.
+
+## Housekeeping
+- An open item whose last date (the later of `event_date` and `due_date`) has passed moves to Dismissed with `status_by: "expired"`.
+- Completed and dismissed items are deleted 30 days after the later of their last date and their status change.
+- `POST /api/items` skips new items whose dates have all passed. They are listed under `skipped` in the response. Items with no date are always added.
