@@ -27,3 +27,6 @@ Edit `CHILD_NAMES` at the top of the script in `index.html`.
 
 ## Link to the email
 Send `source.gmail_url` (must start with `https://mail.google.com/`), e.g. `https://mail.google.com/mail/u/?authuser=<school mailbox>#all/<gmail_message_id>`, so the link opens the right Gmail account. Without it the page links to `https://mail.google.com/mail/u/0/#all/<gmail_message_id>`.
+
+## Needs your check
+Items with `needs_check: true` show the reason (`check_reason` if the agent sends one, otherwise one worked out from child, confidence, attachments and missing date) and a "Looks right" button. That sends `{"needs_check": false}` and records `checked_by`; the agent's later re-sends don't flag it again. Adding a date or setting the child also clears the flag.

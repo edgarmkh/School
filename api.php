@@ -132,6 +132,7 @@ function clean_item(array $in): array {
         'prepare' => str($in['prepare'] ?? null, 4000),
         'confidence' => $conf,
         'needs_check' => $needs,
+        'check_reason' => str($in['check_reason'] ?? null, 500),
         'source' => [
             'gmail_message_id' => str($src['gmail_message_id'] ?? null, 100),
             'gmail_url' => gmail_url($src['gmail_url'] ?? null),
@@ -239,6 +240,8 @@ if ($method === 'POST' && $id === null) {
                 $merged['due_date'] = $old['due_date'];
             }
             $merged['date_set_by'] = $old['date_set_by'] ?? null;
+            if (!empty($old['checked_by'])) $merged['needs_check'] = false;
+            $merged['checked_by'] = $old['checked_by'] ?? null;
             $merged['created_at'] = $old['created_at'];
             $merged['updated_at'] = $now;
             $items[$byId[$item['id']]] = $merged;
@@ -268,8 +271,9 @@ if (($method === 'PATCH' || $method === 'POST') && $id !== null) {
     if (isset($b['status']) && !in_array($b['status'], STATUSES, true)) fail('bad status');
     if (isset($b['child']) && !in_array($b['child'], CHILDREN, true)) fail('bad child');
     $hasDate = array_key_exists('due_date', $b);
+    $hasCheck = array_key_exists('needs_check', $b);
     if ($hasDate && $b['due_date'] !== null && !date_or_null($b['due_date'])) fail('due_date must be YYYY-MM-DD');
-    if (!isset($b['status']) && !isset($b['child']) && !$hasDate) fail('send status, child or due_date');
+    if (!isset($b['status']) && !isset($b['child']) && !$hasDate && !$hasCheck) fail('send status, child, due_date or needs_check');
 
     [$fh, $items] = load_locked();
     foreach ($items as $i => $it) {
@@ -288,6 +292,11 @@ if (($method === 'PATCH' || $method === 'POST') && $id !== null) {
         if ($hasDate) {
             $it['due_date'] = date_or_null($b['due_date']);
             $it['date_set_by'] = $by;
+            if ($it['due_date']) $it['needs_check'] = false;
+        }
+        if ($hasCheck) {
+            $it['needs_check'] = (bool)$b['needs_check'];
+            if (!$it['needs_check']) $it['checked_by'] = $by;
         }
         $it['updated_at'] = $now;
         $items[$i] = $it;

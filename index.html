@@ -74,6 +74,10 @@
   .bad { color: var(--unclear); font-weight: 600; }
   .actions { display: flex; gap: 8px; margin-top: 10px; }
   .actions button { flex: 1; border-radius: 9px; padding: 9px; font-size: 15px; font-weight: 600; cursor: pointer; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  .check-box { margin-top: 8px; padding: 8px 10px; border-radius: 9px; background: rgba(220,104,3,.08); font-size: 14px; }
+  .check-box b { color: var(--unclear); }
+  .check-hint { color: var(--muted); margin-top: 4px; }
+  .check-box .ok { margin-top: 8px; width: 100%; padding: 8px; border-radius: 9px; border: 1px solid var(--unclear); background: var(--card); color: var(--unclear); font-weight: 600; font-size: 14px; cursor: pointer; }
   .actions .back { color: var(--brand); border-color: var(--brand); }
   .actions .done { background: var(--done); border-color: var(--done); color: #fff; }
   .actions .dis { color: #b42318; border-color: #f0a9a0; background: #fff5f4; }
@@ -290,7 +294,9 @@ function card(it) {
   return `<div class="card ${it.status === 'open' && it.needs_check ? 'needs' : ''}" data-id="${esc(it.id)}">
     <div class="row1"><div class="title">${esc(it.title)}</div>
       <div class="badges"><button class="pill c-${esc(it.child)}" data-act="child" title="Change child">${esc(CHILD_NAMES[it.child] || it.child)}</button>${dateBadge(it)}</div></div>
-    ${it.status === 'open' && it.needs_check ? '<div class="meta bad">Needs your check</div>' : ''}
+    ${it.status === 'open' && it.needs_check ? `<div class="check-box"><b>Needs your check:</b> ${esc(checkReason(it))}
+      <div class="check-hint">Read it and fix the name or date if needed, then tap Looks right.</div>
+      <button class="ok" data-act="checked">✓ Looks right</button></div>` : ''}
     <div class="meta">${parts.join('')}</div>
     ${it.prepare ? `<div class="prep">${esc(it.prepare)}</div>` : ''}
     ${unreadable ? '<div class="meta bad">An attachment could not be read</div>' : ''}
@@ -303,6 +309,17 @@ function card(it) {
 
 // Date badge for the top right of a card: the deadline if there is one, otherwise the event date.
 function badgeDate(it) { return it.due_date || it.event_date || null; }
+// Why the agent flagged an item, in plain words.
+function checkReason(it) {
+  if (it.check_reason) return it.check_reason;
+  const r = [];
+  if (it.child === 'unclear') r.push("the agent couldn't tell which child this is for");
+  if ((it.source?.attachments || []).some(a => a.readable === false)) r.push("an attachment couldn't be read");
+  if (!badgeDate(it)) r.push('no date was found');
+  if (it.confidence !== 'high' || !r.length) r.push("the agent wasn't fully sure it read the details right (check the date, child and what to prepare against the email)");
+  return r.join('; ') + '.';
+}
+
 function dateBadge(it) {
   const d = badgeDate(it);
   if (!d) return it.status === 'open' ? '<button class="dpill d-none" data-act="date">+ Add date</button>' : '';
@@ -379,6 +396,7 @@ document.addEventListener('click', (e) => {
     const id = a.closest('.card').dataset.id;
     if (a.dataset.act === 'child') chooseChild(id);
     else if (a.dataset.act === 'date') chooseDate(id);
+    else if (a.dataset.act === 'checked') patch(id, { needs_check: false }).then(() => toast('Marked as checked')).catch(() => toast('That did not save.'));
     else setStatus(id, a.dataset.act);
   }
 });
