@@ -61,9 +61,11 @@
   .unsure { padding: 10px 12px; border-radius: 10px; margin: 4px 0 12px; font-size: 15px; }
   .unsure-medium { background: #fef0c7; color: #7a2e0e; } .unsure-low { background: #fee4e2; color: #7a271a; }
   .linkbtn { background: none; border: 0; padding: 0; color: var(--brand); font: 600 14px/1.4 inherit; font-family: inherit; cursor: pointer; }
+  .sheet { touch-action: auto; }
+  .email-text { touch-action: pan-y; }
   .sheet.wide { max-width: 640px; max-height: 85vh; display: flex; flex-direction: column; }
   .email-meta { white-space: pre-line; color: #667085; font-size: 13px; margin-bottom: 8px; }
-  .email-text { white-space: pre-wrap; overflow-y: auto; flex: 1; font-size: 15px; line-height: 1.5; border-top: 1px solid #e3e7ee; padding-top: 10px; margin-bottom: 8px; -webkit-overflow-scrolling: touch; }
+  .email-text { overscroll-behavior: contain; white-space: pre-wrap; overflow-y: auto; flex: 1; font-size: 15px; line-height: 1.5; border-top: 1px solid #e3e7ee; padding-top: 10px; margin-bottom: 8px; -webkit-overflow-scrolling: touch; }
   .sheet a.mail { color: #1f4e79; }
   .why-body p { margin: 6px 0 10px; font-size: 15px; }
   .badges { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
@@ -105,7 +107,7 @@
   a.mail { color: var(--brand); font-weight: 600; text-decoration: none; }
   .empty { text-align: center; color: var(--muted); padding: 40px 10px; }
   .foot { text-align: center; color: var(--muted); font-size: 12px; margin-top: 20px; }
-  .menu { position: fixed; inset: 0; background: rgba(10,15,25,.6); display: flex; align-items: center; justify-content: center; z-index: 20; padding: 20px; }
+  .menu { overscroll-behavior: contain; touch-action: none; position: fixed; inset: 0; background: rgba(10,15,25,.6); display: flex; align-items: center; justify-content: center; z-index: 20; padding: 20px; }
   .sheet { background: #ffffff; color: #1c2430; width: 100%; max-width: 400px; border-radius: 16px; padding: 18px; box-shadow: 0 12px 40px rgba(0,0,0,.35); }
   @media (prefers-color-scheme: dark) { .sheet { background: #2c3644; color: #f2f5f9; } }
   .sheet h3 { margin: 0 0 10px; font-size: 16px; }
@@ -220,6 +222,19 @@ function toast(msg, undo) {
   setTimeout(() => t.remove(), 5000);
 }
 
+let lockedY = null;
+function lockScroll() {
+  if (lockedY !== null) return;
+  lockedY = window.scrollY;
+  Object.assign(document.body.style, { position: 'fixed', top: -lockedY + 'px', left: '0', right: '0', overflow: 'hidden' });
+}
+function unlockScroll() {
+  if (lockedY === null) return;
+  Object.assign(document.body.style, { position: '', top: '', left: '', right: '', overflow: '' });
+  window.scrollTo(0, lockedY);
+  lockedY = null;
+}
+
 function sheet(title, buttons) {
   const m = document.createElement('div');
   m.className = 'menu';
@@ -232,6 +247,11 @@ function sheet(title, buttons) {
     s.appendChild(el);
   }
   m.onclick = (e) => { if (e.target === m) m.remove(); };
+  // Freeze the page behind the pop-up so swiping inside it never moves the list (incl. iPhone).
+  lockScroll();
+  m.remove = function () { unlockScroll(); Element.prototype.remove.call(this); };
+  // Stop swipes on the dark backdrop (outside the box) from scrolling anything.
+  m.addEventListener('touchmove', (e) => { if (!e.target.closest('.email-text')) e.preventDefault(); }, { passive: false });
   document.body.appendChild(m);
   return m;
 }
