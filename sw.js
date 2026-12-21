@@ -1,6 +1,6 @@
 // Lets the page install to the home screen and open offline with the last page shell.
 // Data always comes from the network (api.php is never cached).
-const CACHE = 'school-tracker-v11';
+const CACHE = 'school-tracker-v12';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png'];
 
 self.addEventListener('install', e => {

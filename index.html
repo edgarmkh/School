@@ -48,15 +48,18 @@
   .card.needs { background: var(--warn); border-color: var(--warn-line); }
   .card { display: flex; gap: 10px; }
   .cbody { flex: 1; min-width: 0; }
-  .tags { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 8px; }
-  .tags > * { justify-self: stretch; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 6px !important; }
-  .tpill { font-size: 12px; font-weight: 600; border-radius: 999px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); }
+  .tags { display: grid; grid-template-columns: repeat(3, 88px); gap: 6px; margin-bottom: 8px; }
+  .tags > * { box-sizing: border-box; height: 22px; line-height: 20px; font-size: 11px !important; font-weight: 600;
+    text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px !important;
+    border-radius: 999px; border: 1px solid transparent; }
+  .tags > .d-none { border: 1px dashed #d92d20 !important; }
+  .tpill { background: var(--bg); color: var(--ink); border-color: var(--line) !important; }
   .title { font-weight: 600; font-size: 16px; }
-  .side { flex: none; width: 22px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
-  .why { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--muted); background: none; color: var(--muted);
-    font: italic 700 13px/1 Georgia, serif; padding: 0; cursor: pointer; }
-  .conf { flex: 1; width: 8px; min-height: 60px; display: flex; flex-direction: column; gap: 3px; }
-  .conf i { flex: 1; border-radius: 4px; background: var(--line); }
+  .side { flex: none; width: 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .why { width: 16px; height: 16px; border-radius: 50%; border: 1.2px solid var(--muted); background: none; color: var(--muted);
+    font: italic 700 10px/1 Georgia, serif; padding: 0; cursor: pointer; }
+  .conf { flex: 1; width: 4px; min-height: 60px; display: flex; flex-direction: column; gap: 3px; }
+  .conf i { flex: 1; border-radius: 2px; background: var(--line); }
   .conf-1 i.on { background: #d92d20; } .conf-2 i.on { background: #eaaa08; } .conf-3 i.on { background: #16a34a; }
   .why-body p { margin: 6px 0 10px; font-size: 15px; }
   .badges { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
