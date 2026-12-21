@@ -62,6 +62,8 @@
   .why { width: 18px; height: 18px; border-radius: 50%; border: 0; color: #fff;
     font: italic 700 11px/18px Georgia, serif; padding: 0; cursor: pointer; text-align: center; }
   .why.conf-1 { background: #d92d20; } .why.conf-2 { background: #f79009; } .why.conf-3 { background: #16a34a; }
+  .unsure { padding: 10px 12px; border-radius: 10px; margin: 4px 0 12px; font-size: 15px; }
+  .unsure-medium { background: #fef0c7; color: #7a2e0e; } .unsure-low { background: #fee4e2; color: #7a271a; }
   .why-body p { margin: 6px 0 10px; font-size: 15px; }
   .badges { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
   .dpill { font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 9px; color: #fff; background: #475467; white-space: nowrap; }
@@ -350,10 +352,14 @@ function showWhy(id) {
   const m = sheet('Why the agent chose this', [{ label: 'Close' }]);
   const body = document.createElement('div');
   body.className = 'why-body';
+  const unsure = it.confidence !== 'high'
+    ? (it.confidence_reason || it.unsure_about || it.check_reason || "The agent didn't say what it was unsure about. Check the date, the child and what to prepare against the email.")
+    : null;
   body.innerHTML = `
+    ${unsure ? `<div class="unsure unsure-${it.confidence}"><b>Not sure about:</b> ${esc(unsure)}</div>` : ''}
     <p><b>${esc(CHILD_NAMES[it.child] || it.child)}:</b> ${esc(it.child_reason || 'No reason given.')}${it.child_set_by ? ` <i>(changed by ${esc(it.child_set_by)})</i>` : ''}</p>
     <p><b>Confidence:</b> ${esc(conf)}</p>
-    ${it.needs_check ? `<p><b>To check:</b> ${esc(checkReason(it))}</p>` : ''}
+    ${it.needs_check && checkReason(it) !== unsure ? `<p><b>To check:</b> ${esc(checkReason(it))}</p>` : ''}
     ${it.checked_by ? `<p>Checked by ${esc(it.checked_by)}.</p>` : ''}`;
   m.querySelector('h3').after(body);
 }

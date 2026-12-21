@@ -30,3 +30,6 @@ Send `source.gmail_url` (must start with `https://mail.google.com/`), e.g. `http
 
 ## Needs your check
 Items with `needs_check: true` show the reason (`check_reason` if the agent sends one, otherwise one worked out from child, confidence, attachments and missing date) and a "Looks right" button. That sends `{"needs_check": false}` and records `checked_by`; the agent's later re-sends don't flag it again. Adding a date or setting the child also clears the flag.
+
+## Confidence
+`confidence_reason` (optional, `unsure_about` also accepted): for `medium` or `low` confidence, one short line on the single thing the agent is least sure of. It's shown at the top of the ⓘ pop-up. The ⓘ is green/orange/red for high/medium/low.

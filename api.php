@@ -133,6 +133,7 @@ function clean_item(array $in): array {
         'confidence' => $conf,
         'needs_check' => $needs,
         'check_reason' => str($in['check_reason'] ?? null, 500),
+        'confidence_reason' => str($in['confidence_reason'] ?? $in['unsure_about'] ?? null, 500),
         'source' => [
             'gmail_message_id' => str($src['gmail_message_id'] ?? null, 100),
             'gmail_url' => gmail_url($src['gmail_url'] ?? null),
