@@ -58,12 +58,10 @@
   .tags > .d-none { border: 1px dashed #d92d20 !important; }
   .tpill { background: var(--bg); color: var(--ink); border-color: var(--line) !important; }
   .title { font-weight: 600; font-size: 16px; }
-  .side { flex: none; width: 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
-  .why { width: 16px; height: 16px; border-radius: 50%; border: 1.2px solid var(--muted); background: none; color: var(--muted);
-    font: italic 700 10px/1 Georgia, serif; padding: 0; cursor: pointer; }
-  .conf { flex: 1; width: 4px; min-height: 60px; display: flex; flex-direction: column; gap: 3px; }
-  .conf i { flex: 1; border-radius: 2px; background: var(--line); }
-  .conf-1 i.on { background: #d92d20; } .conf-2 i.on { background: #eaaa08; } .conf-3 i.on { background: #16a34a; }
+  .side { flex: none; width: 18px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .why { width: 18px; height: 18px; border-radius: 50%; border: 0; color: #fff;
+    font: italic 700 11px/18px Georgia, serif; padding: 0; cursor: pointer; text-align: center; }
+  .why.conf-1 { background: #d92d20; } .why.conf-2 { background: #f79009; } .why.conf-3 { background: #16a34a; }
   .why-body p { margin: 6px 0 10px; font-size: 15px; }
   .badges { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
   .dpill { font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 9px; color: #fff; background: #475467; white-space: nowrap; }
@@ -104,10 +102,12 @@
   a.mail { color: var(--brand); font-weight: 600; text-decoration: none; }
   .empty { text-align: center; color: var(--muted); padding: 40px 10px; }
   .foot { text-align: center; color: var(--muted); font-size: 12px; margin-top: 20px; }
-  .menu { position: fixed; inset: 0; background: rgba(0,0,0,.35); display: flex; align-items: flex-end; justify-content: center; z-index: 20; }
-  .sheet { background: var(--card); width: 100%; max-width: 480px; border-radius: 16px 16px 0 0; padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
+  .menu { position: fixed; inset: 0; background: rgba(10,15,25,.6); display: flex; align-items: center; justify-content: center; z-index: 20; padding: 20px; }
+  .sheet { background: #ffffff; color: #1c2430; width: 100%; max-width: 400px; border-radius: 16px; padding: 18px; box-shadow: 0 12px 40px rgba(0,0,0,.35); }
+  @media (prefers-color-scheme: dark) { .sheet { background: #2c3644; color: #f2f5f9; } }
   .sheet h3 { margin: 0 0 10px; font-size: 16px; }
-  .sheet button, .sheet input { display: block; width: 100%; margin: 6px 0; padding: 12px; font-size: 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); text-align: left; }
+  .sheet button, .sheet input { display: block; width: 100%; margin: 6px 0; padding: 12px; font-size: 16px; border-radius: 10px; border: 1px solid #d0d5dd; background: #f4f6f9; color: inherit; text-align: left; }
+  @media (prefers-color-scheme: dark) { .sheet button, .sheet input { background: #3a4656; border-color: #4a5668; } }
   .sheet .primary { background: var(--brand); color: #fff; text-align: center; border: 0; }
   .toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--ink); color: var(--bg);
     padding: 10px 14px; border-radius: 10px; font-size: 14px; display: flex; gap: 14px; align-items: center; z-index: 30; }
@@ -320,8 +320,6 @@ function card(it) {
     : `<button class="back" data-act="open">↩ Move back to Open</button>`;
 
   const lvl = CONF_LEVEL[it.confidence] || 2;
-  const bar = `<div class="conf conf-${lvl}" title="Agent confidence: ${esc(it.confidence)}">` +
-    [3, 2, 1].map(n => `<i class="${n <= lvl ? 'on' : ''}"></i>`).join('') + '</div>';
 
   return `<div class="card ${it.status === 'open' && it.needs_check ? 'needs' : ''}" data-id="${esc(it.id)}">
     <div class="cbody">
@@ -341,8 +339,7 @@ function card(it) {
       <div class="actions">${btns}</div>
     </div>
     <div class="side">
-      <button class="why" data-act="why" title="Why this selection">i</button>
-      ${bar}
+      <button class="why conf-${lvl}" data-act="why" title="Why this selection (confidence: ${esc(it.confidence)})">i</button>
     </div>
   </div>`;
 }
