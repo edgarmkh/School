@@ -37,6 +37,7 @@ Items with `needs_check: true` show the reason (`check_reason` if the agent send
 ## Email text and attachments
 Stored per email in `school-tracker-private/files/<gmail_message_id>/`, outside the website folder.
 - Upload (agent, `X-Agent-Key`): `POST /api/files?msg=<gmail_message_id>` or `?item_id=<item id>`, as multipart with field `file` (`curl -F file=@path`), or raw bytes as the body plus `&name=<file name>`. Max 25 MB per file. Re-uploading the same name replaces it.
+  Hostinger's firewall rejects (403) a multipart upload whose filename contains an apostrophe, so always pass the real name URL-encoded in `&name=` (the multipart filename is then ignored).
 - Email text: send `source.body_text` with the item, or upload it as a file named `_email.txt`.
 - Files whose name matches `source.attachments[].name` get a `url` in `GET /api/items`; other uploaded files are added to the list.
 - `GET /api/files?msg=<id>&name=<file>` opens a file (PDFs, images and text inline, other types download). `GET /api/files?msg=<id>` lists them.
