@@ -297,8 +297,7 @@ function card(it) {
     src.subject && `<p>Subject: <b>${esc(src.subject)}</b></p>`,
     hasText && `<p><button class="linkbtn" data-act="email">✉️ Read the email</button></p>`,
     atts,
-    src.from && `<p>From: ${esc(src.from)}</p>`,
-    src.received_at && `<p>Received: ${esc(new Date(src.received_at).toLocaleDateString('en-GB', { timeZone: TZ, weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }))}</p>`
+
   ].filter(Boolean).join('');
 
   const btns = it.status === 'open'
@@ -321,8 +320,7 @@ function card(it) {
       ${parts.length ? `<div class="meta">${parts.join('')}</div>` : ''}
       ${it.prepare ? `<div class="prep">${esc(it.prepare)}</div>` : ''}
       ${unreadable ? '<div class="meta bad">An attachment could not be read</div>' : ''}
-      <details><summary>Source${hasText ? ' · <button class="linkbtn" data-act="email">Read email</button>'
-        : gmailLink(src) ? ' · ' + mailLinkHtml(src, 'Open in Gmail ↗') : ''}</summary>${info}</details>
+      <details><summary>Source</summary>${info}${!hasText && gmailLink(src) ? '<p>' + mailLinkHtml(src, 'Open in Gmail ↗') + '</p>' : ''}</details>
       <div class="actions">${btns}</div>
     </div>
     <div class="side">
