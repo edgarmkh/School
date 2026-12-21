@@ -81,6 +81,9 @@
   .vname { flex: 1; min-width: 0; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .vbtn { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; background: rgba(255,255,255,.16); color: #fff;
     font: 600 20px/36px -apple-system, sans-serif; text-align: center; text-decoration: none; cursor: pointer; padding: 0; }
+  .vbtn svg { vertical-align: middle; margin-top: -3px; }
+  .vbtn:disabled { opacity: .4; }
+  .toast { z-index: 60; }
   .vclose { background: rgba(255,255,255,.28); font-size: 18px; }
   .vbody { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-x pan-y; }
   .vpages { width: 100%; padding-bottom: env(safe-area-inset-bottom); }
@@ -382,6 +385,8 @@ async function loadPdfJs() {
   return pdfjsLib;
 }
 
+const SHARE_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13"/><path d="M7 8l5-5 5 5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></svg>';
+
 function openViewer(url, name) {
   const v = document.createElement('div');
   v.className = 'viewer';
@@ -389,6 +394,7 @@ function openViewer(url, name) {
       <span class="vname">${esc(name)}</span>
       <button class="vbtn" data-z="-1" aria-label="Zoom out">−</button>
       <button class="vbtn" data-z="1" aria-label="Zoom in">+</button>
+      <button class="vbtn vshare" aria-label="Share" disabled>${SHARE_ICON}</button>
       <a class="vbtn" href="${esc(url)}" download="${esc(name)}" aria-label="Download">⤓</a>
       <button class="vbtn vclose" aria-label="Close">✕</button>
     </div><div class="vbody"><div class="vpages"><div class="vmsg">Loading…</div></div></div>`;
@@ -404,6 +410,31 @@ function openViewer(url, name) {
   document.addEventListener('keydown', onKey);
   lockScroll();
   document.body.appendChild(v);
+
+  // Share the file itself through the phone's share sheet (WhatsApp, Mail, ...).
+  // The file is fetched as soon as the viewer opens, so the share call runs straight from the tap,
+  // which iPhone requires.
+  const shareBtn = v.querySelector('.vshare');
+  let shareFile = null;
+  if (navigator.share) {
+    fetch(url).then(r => r.blob()).then(blob => {
+      shareFile = new File([blob], name, { type: blob.type || 'application/octet-stream' });
+      shareBtn.disabled = false;
+    }).catch(() => { shareBtn.disabled = false; });
+  } else {
+    shareBtn.style.display = 'none';
+  }
+  shareBtn.onclick = async () => {
+    try {
+      if (shareFile && navigator.canShare && navigator.canShare({ files: [shareFile] })) {
+        await navigator.share({ files: [shareFile], title: name });
+      } else {
+        await navigator.share({ title: name, url: new URL(url, location.href).href });
+      }
+    } catch (e) {
+      if (e.name !== 'AbortError') toast("Couldn't open sharing. Use ⤓ to download instead.");
+    }
+  };
 
   const ext = (name.split('.').pop() || '').toLowerCase();
   if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'heic'].includes(ext)) {
