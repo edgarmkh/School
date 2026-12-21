@@ -43,3 +43,9 @@ Stored per email in `school-tracker-private/files/<gmail_message_id>/`, outside 
 - `GET /api/files?msg=<id>&name=<file>` opens a file (PDFs, images and text inline, other types download). `GET /api/files?msg=<id>` lists them.
 - When the 30-day clean-up deletes the last item from an email, its files are deleted too.
 - The page shows "Read email" (text plus attachment links) when it has the email text, and falls back to the Gmail link only when it doesn't.
+
+## Feedback to the agent
+Each item can carry `feedback`: `[{id, text, at, status: "waiting"|"applied"|"not_applied", reply, done_at}]`, written from the ⓘ pop-up.
+- Page: `POST /api/items/<id>` with `{"feedback": "text"}` (max 2000 chars, 20 notes per item).
+- Agent: `GET /api/items?feedback=waiting` lists items with waiting notes. After acting, `POST /api/items/<id>` with header `X-Agent-Key` and `{"feedback_id": "fb-…", "feedback_status": "applied"|"not_applied", "reply": "one line"}`.
+- Agent re-sends of an item keep its feedback. Feedback is deleted with its item under the 30-day clean-up.

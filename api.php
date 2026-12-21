@@ -211,6 +211,8 @@ if ($method === 'GET') {
     $items = array_values(array_filter($items, function ($it) use ($status, $since, $id) {
         if ($id !== null && $it['id'] !== $id) return false;
         if ($status && $it['status'] !== $status) return false;
+        if (($_GET['feedback'] ?? '') === 'waiting'
+            && !array_filter($it['feedback'] ?? [], fn($f) => $f['status'] === 'waiting')) return false;
         if ($since && strtotime($it['updated_at']) < $since) return false;
         return true;
     }));
@@ -291,6 +293,45 @@ if ($method === 'POST' && $id === null) {
     }
     save_unlock($fh, $items);
     out(['ok' => true, 'created' => $created, 'updated' => $updated, 'skipped' => $skipped, 'errors' => $errors]);
+}
+
+// ---- Feedback for the agent ----
+//   POST /api/items/<id>  {"feedback": "text"}                         page: adds a note (status "waiting")
+//   POST /api/items/<id>  {"feedback_id": "...", "feedback_status": "applied", "reply": "..."}   agent (X-Agent-Key)
+//   GET  /api/items?feedback=waiting                                   items that have waiting feedback
+const MAX_FEEDBACK = 20;
+if (($method === 'PATCH' || $method === 'POST') && $id !== null) {
+    $b0 = json_decode(file_get_contents('php://input') ?: '', true);
+    if (is_array($b0) && (array_key_exists('feedback', $b0) || array_key_exists('feedback_id', $b0))) {
+        $isAgent = hash_equals(AGENT_KEY, $_SERVER['HTTP_X_AGENT_KEY'] ?? '');
+        if (array_key_exists('feedback_id', $b0) && !$isAgent) fail('Only the agent can update feedback', 401);
+        [$fh, $items] = load_locked();
+        foreach ($items as $i => $it) {
+            if ($it['id'] !== $id) continue;
+            $fb = $it['feedback'] ?? [];
+            if (array_key_exists('feedback', $b0)) {
+                $text = str($b0['feedback'], 2000);
+                if (!$text) { unlock($fh); fail('feedback is empty'); }
+                if (count($fb) >= MAX_FEEDBACK) { unlock($fh); fail('too many notes on this item'); }
+                $fb[] = ['id' => 'fb-' . bin2hex(random_bytes(4)), 'text' => $text, 'at' => now_iso(), 'status' => 'waiting', 'reply' => null, 'done_at' => null];
+            } else {
+                $st = in_array($b0['feedback_status'] ?? '', ['waiting', 'applied', 'not_applied'], true) ? $b0['feedback_status'] : 'applied';
+                $hit = false;
+                foreach ($fb as &$f) if ($f['id'] === $b0['feedback_id']) {
+                    $f['status'] = $st; $f['reply'] = str($b0['reply'] ?? null, 1000); $f['done_at'] = now_iso(); $hit = true;
+                }
+                unset($f);
+                if (!$hit) { unlock($fh); fail('no such feedback_id', 404); }
+            }
+            $it['feedback'] = $fb;
+            $it['updated_at'] = now_iso();
+            $items[$i] = $it;
+            save_unlock($fh, $items);
+            out(['ok' => true, 'item' => $it]);
+        }
+        unlock($fh);
+        fail('no such item', 404);
+    }
 }
 
 // ---- PATCH /api/items/<id> (page) ----

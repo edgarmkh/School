@@ -61,12 +61,20 @@
   .unsure { padding: 10px 12px; border-radius: 10px; margin: 4px 0 12px; font-size: 15px; }
   .unsure-medium { background: #fef0c7; color: #7a2e0e; } .unsure-low { background: #fee4e2; color: #7a271a; }
   .linkbtn { background: none; border: 0; padding: 0; color: var(--brand); font: 600 14px/1.4 inherit; font-family: inherit; cursor: pointer; }
-  .sheet { touch-action: auto; }
+  .sheet { touch-action: pan-y; max-height: 88vh; overflow-y: auto; overscroll-behavior: contain; }
   .email-text { touch-action: pan-y; }
   .sheet.wide { max-width: 640px; max-height: 85vh; display: flex; flex-direction: column; }
   .email-meta { white-space: pre-line; color: #667085; font-size: 13px; margin-bottom: 8px; }
   .email-text { overscroll-behavior: contain; white-space: pre-wrap; overflow-y: auto; flex: 1; font-size: 15px; line-height: 1.5; border-top: 1px solid #e3e7ee; padding-top: 10px; margin-bottom: 8px; -webkit-overflow-scrolling: touch; }
   .sheet a.mail { color: #1f4e79; }
+  .fb-dot { font-size: 12px; line-height: 1; }
+  .fb { border-top: 1px solid #e3e7ee; margin-top: 12px; padding-top: 10px; }
+  .fb-item { font-size: 14px; background: #f4f6f9; border-radius: 8px; padding: 8px 10px; margin: 8px 0; }
+  .fb-st { font-size: 12px; color: #667085; margin-top: 4px; }
+  .fb-applied .fb-st { color: #15803d; }
+  .sheet textarea { display: block; width: 100%; margin: 8px 0 4px; padding: 10px; font: 15px/1.4 inherit; font-family: inherit;
+    border-radius: 10px; border: 1px solid #d0d5dd; background: #fff; color: inherit; resize: vertical; }
+  @media (prefers-color-scheme: dark) { .fb-item { background: #3a4656; } .sheet textarea { background: #3a4656; border-color: #4a5668; } }
   .why-body p { margin: 6px 0 10px; font-size: 15px; }
   .badges { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
   .dpill { font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 9px; color: #fff; background: #475467; white-space: nowrap; }
@@ -251,7 +259,7 @@ function sheet(title, buttons) {
   lockScroll();
   m.remove = function () { unlockScroll(); Element.prototype.remove.call(this); };
   // Stop swipes on the dark backdrop (outside the box) from scrolling anything.
-  m.addEventListener('touchmove', (e) => { if (!e.target.closest('.email-text')) e.preventDefault(); }, { passive: false });
+  m.addEventListener('touchmove', (e) => { if (!e.target.closest('.email-text, textarea, .sheet')) e.preventDefault(); }, { passive: false });
   document.body.appendChild(m);
   return m;
 }
@@ -345,6 +353,7 @@ function card(it) {
     </div>
     <div class="side">
       <button class="why conf-${lvl}" data-act="why" title="Why this selection (confidence: ${esc(it.confidence)})">i</button>
+      ${(it.feedback || []).some(f => f.status === 'waiting') ? '<span class="fb-dot" title="Feedback waiting for the agent">💬</span>' : ''}
     </div>
   </div>`;
 }
@@ -385,8 +394,26 @@ function showWhy(id) {
     <p><b>${esc(CHILD_NAMES[it.child] || it.child)}:</b> ${esc(it.child_reason || 'No reason given.')}${it.child_set_by ? ' <i>(changed on the page)</i>' : ''}</p>
     <p><b>Confidence:</b> ${esc(conf)}</p>
     ${it.needs_check && checkReason(it) !== unsure ? `<p><b>To check:</b> ${esc(checkReason(it))}</p>` : ''}
-    ${it.checked_by ? '<p>Marked as checked.</p>' : ''}`;
+    ${it.checked_by ? '<p>Marked as checked.</p>' : ''}
+    <div class="fb">
+      <b>Feedback to improve the agent</b>
+      ${(it.feedback || []).map(f => `<div class="fb-item fb-${esc(f.status)}">
+        <div>${esc(f.text)}</div>
+        <div class="fb-st">${f.status === 'waiting' ? '⏳ Waiting for the agent' : f.status === 'applied' ? '✓ Applied' : 'Not applied'}${f.reply ? ': ' + esc(f.reply) : ''}</div>
+      </div>`).join('')}
+      <textarea class="fb-text" rows="3" maxlength="2000" placeholder="What should the agent do differently? (Tap the keyboard mic to speak.)"></textarea>
+      <button class="fb-send primary">Send feedback</button>
+    </div>`;
   m.querySelector('h3').after(body);
+  body.querySelector('.fb-send').onclick = async () => {
+    const t = body.querySelector('.fb-text').value.trim();
+    if (!t) return;
+    try {
+      await patch(id, { feedback: t });
+      m.remove();
+      toast('Feedback sent. The agent will pick it up on its next run.');
+    } catch (e) { toast('That did not save. Try again.'); }
+  };
 }
 
 // Date badge for the top right of a card: the deadline if there is one, otherwise the event date.
