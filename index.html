@@ -46,8 +46,19 @@
   h2.check { color: var(--unclear); }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
   .card.needs { background: var(--warn); border-color: var(--warn-line); }
-  .row1 { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
+  .card { display: flex; gap: 10px; }
+  .cbody { flex: 1; min-width: 0; }
+  .tags { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+  .tags > * { justify-self: stretch; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 4px 6px !important; }
+  .tpill { font-size: 12px; font-weight: 600; border-radius: 999px; background: var(--bg); color: var(--ink); border: 1px solid var(--line); }
   .title { font-weight: 600; font-size: 16px; }
+  .side { flex: none; width: 22px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .why { width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--muted); background: none; color: var(--muted);
+    font: italic 700 13px/1 Georgia, serif; padding: 0; cursor: pointer; }
+  .conf { flex: 1; width: 8px; min-height: 60px; display: flex; flex-direction: column; gap: 3px; }
+  .conf i { flex: 1; border-radius: 4px; background: var(--line); }
+  .conf-1 i.on { background: #d92d20; } .conf-2 i.on { background: #eaaa08; } .conf-3 i.on { background: #16a34a; }
+  .why-body p { margin: 6px 0 10px; font-size: 15px; }
   .badges { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
   .dpill { font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 9px; color: #fff; background: #475467; white-space: nowrap; }
   button.dpill { border: 0; cursor: pointer; font-family: inherit; }
@@ -260,19 +271,32 @@ function askName(force) {
   setTimeout(() => m.querySelector('input').focus(), 50);
 }
 
+// One link to the email that opens the Gmail app where the phone allows it:
+// Android: an intent that hands the Gmail web link to the Gmail app (browser if Gmail isn't installed).
+// iPhone: the Gmail app can't be opened at one email, so it opens the app and copies the subject for search.
+const ANDROID = /Android/i.test(navigator.userAgent);
+function mailLinkHtml(src, label) {
+  const url = gmailLink(src);
+  if (!url) return '';
+  if (ANDROID) {
+    const intent = 'intent://' + url.replace(/^https:\/\//, '') + '#Intent;scheme=https;package=com.google.android.gm;S.browser_fallback_url=' + encodeURIComponent(url) + ';end';
+    return `<a class="mail" href="${esc(intent)}">${label}</a>`;
+  }
+  if (IOS) return `<a class="mail" href="googlegmail://" data-subject="${esc(src.subject || '')}">${label}</a>`;
+  return `<a class="mail" href="${esc(url)}" target="_blank" rel="noopener">${label}</a>`;
+}
+
+const CONF_LEVEL = { low: 1, medium: 2, high: 3 };
+
 function card(it) {
   const parts = [];
-  if (it.event_date) parts.push(`<span>${esc(TYPE_NAMES[it.type] === 'Holiday' ? 'Holiday' : 'On')} <b>${esc(fmtDate(it.event_date))}</b>${it.event_time ? ' ' + esc(it.event_time) : ''}</span>`);
-  if (it.due_date) {
-    const n = daysUntil(it.due_date);
-    parts.push(`<span class="${it.status === 'open' && n <= 2 ? 'soon' : ''}">Due <b class="${it.status === 'open' && n <= 2 ? 'soon' : ''}">${esc(fmtDate(it.due_date))}</b></span>`);
-  }
-  if (it.type) parts.push(`<span>${esc(TYPE_NAMES[it.type] || it.type)}</span>`);
-  if (it.status === 'dismissed' && it.status_by === 'expired') parts.push('<span>Expired, date passed</span>');
-  else if (it.status !== 'open') {
+  if (it.status !== 'open') {
     const at = it.status_changed_at ? new Date(it.status_changed_at).toLocaleString('en-GB', { timeZone: TZ, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
     parts.push(`<span>${it.status === 'completed' ? 'Done' : 'Dismissed'}${it.status_by ? ' by ' + esc(it.status_by) : ''}${at ? ' · ' + esc(at) : ''}</span>`);
   }
+  if (it.event_date && it.due_date && it.event_date !== it.due_date)
+    parts.push(`<span>Event on <b>${esc(fmtDate(it.event_date))}</b>${it.event_time ? ' ' + esc(it.event_time) : ''}</span>`);
+  else if (it.event_time) parts.push(`<span>At <b>${esc(it.event_time)}</b></span>`);
 
   const src = it.source || {};
   const atts = (src.attachments || []).map(a =>
@@ -280,31 +304,54 @@ function card(it) {
   const unreadable = (src.attachments || []).some(a => a.readable === false);
   const info = [
     src.subject && `<p>Email: <b>${esc(src.subject)}</b></p>`,
-    gmailLink(src) && `<p><a class="mail" href="${esc(gmailLink(src))}" target="_blank" rel="noopener">Open the email in Gmail ↗</a></p>`,
     (src.from || src.received_at) && `<p>${esc(src.from || '')}${src.received_at ? ' · ' + esc(new Date(src.received_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })) : ''}</p>`,
-    atts,
-    it.child_reason && `<p>Why ${esc(CHILD_NAMES[it.child])}: ${esc(it.child_reason)}${it.child_set_by ? ' (changed by ' + esc(it.child_set_by) + ')' : ''}</p>`,
-    `<p>Agent confidence: ${esc(it.confidence)}</p>`
+    atts
   ].filter(Boolean).join('');
 
   const btns = it.status === 'open'
     ? `<button class="done" data-act="completed">Done</button><button class="dis" data-act="dismissed">Dismiss</button>`
     : `<button class="back" data-act="open">↩ Move back to Open</button>`;
 
+  const lvl = CONF_LEVEL[it.confidence] || 2;
+  const bar = `<div class="conf conf-${lvl}" title="Agent confidence: ${esc(it.confidence)}">` +
+    [3, 2, 1].map(n => `<i class="${n <= lvl ? 'on' : ''}"></i>`).join('') + '</div>';
+
   return `<div class="card ${it.status === 'open' && it.needs_check ? 'needs' : ''}" data-id="${esc(it.id)}">
-    <div class="row1"><div class="title">${esc(it.title)}</div>
-      <div class="badges"><button class="pill c-${esc(it.child)}" data-act="child" title="Change child">${esc(CHILD_NAMES[it.child] || it.child)}</button>${dateBadge(it)}</div></div>
-    ${it.status === 'open' && it.needs_check ? `<div class="check-box"><b>Needs your check:</b> ${esc(checkReason(it))}
-      <div class="check-hint">Read it and fix the name or date if needed, then tap Looks right.</div>
-      <button class="ok" data-act="checked">✓ Looks right</button></div>` : ''}
-    <div class="meta">${parts.join('')}</div>
-    ${it.prepare ? `<div class="prep">${esc(it.prepare)}</div>` : ''}
-    ${unreadable ? '<div class="meta bad">An attachment could not be read</div>' : ''}
-    <details><summary>Source${gmailLink(src) ? (IOS
-      ? ` · <a class="mail" href="googlegmail://" data-subject="${esc(src.subject || '')}">Gmail app ↗</a> · <a class="mail" href="${esc(gmailLink(src))}" target="_blank" rel="noopener">Browser ↗</a>`
-      : ` · <a class="mail" href="${esc(gmailLink(src))}" target="_blank" rel="noopener">Open email ↗</a>`) : ''}</summary>${info}</details>
-    <div class="actions">${btns}</div>
+    <div class="cbody">
+      <div class="tags">
+        <button class="pill c-${esc(it.child)}" data-act="child" title="Change child">${esc(CHILD_NAMES[it.child] || it.child)}</button>
+        ${dateBadge(it) || '<span></span>'}
+        <span class="tpill">${esc(TYPE_NAMES[it.type] || it.type || 'Info')}</span>
+      </div>
+      <div class="title">${esc(it.title)}</div>
+      ${it.status === 'open' && it.needs_check ? `<div class="check-box"><b>Needs your check:</b> ${esc(checkReason(it))}
+        <div class="check-hint">Read it and fix the name or date if needed, then tap Looks right.</div>
+        <button class="ok" data-act="checked">✓ Looks right</button></div>` : ''}
+      ${parts.length ? `<div class="meta">${parts.join('')}</div>` : ''}
+      ${it.prepare ? `<div class="prep">${esc(it.prepare)}</div>` : ''}
+      ${unreadable ? '<div class="meta bad">An attachment could not be read</div>' : ''}
+      <details><summary>Source${gmailLink(src) ? ' · ' + mailLinkHtml(src, 'Open in Gmail ↗') : ''}</summary>${info}</details>
+      <div class="actions">${btns}</div>
+    </div>
+    <div class="side">
+      <button class="why" data-act="why" title="Why this selection">i</button>
+      ${bar}
+    </div>
   </div>`;
+}
+
+function showWhy(id) {
+  const it = items.find(x => x.id === id);
+  const conf = { low: 'Low', medium: 'Medium', high: 'High' }[it.confidence] || it.confidence;
+  const m = sheet('Why the agent chose this', [{ label: 'Close' }]);
+  const body = document.createElement('div');
+  body.className = 'why-body';
+  body.innerHTML = `
+    <p><b>${esc(CHILD_NAMES[it.child] || it.child)}:</b> ${esc(it.child_reason || 'No reason given.')}${it.child_set_by ? ` <i>(changed by ${esc(it.child_set_by)})</i>` : ''}</p>
+    <p><b>Confidence:</b> ${esc(conf)}</p>
+    ${it.needs_check ? `<p><b>To check:</b> ${esc(checkReason(it))}</p>` : ''}
+    ${it.checked_by ? `<p>Checked by ${esc(it.checked_by)}.</p>` : ''}`;
+  m.querySelector('h3').after(body);
 }
 
 // Date badge for the top right of a card: the deadline if there is one, otherwise the event date.
@@ -396,6 +443,7 @@ document.addEventListener('click', (e) => {
     const id = a.closest('.card').dataset.id;
     if (a.dataset.act === 'child') chooseChild(id);
     else if (a.dataset.act === 'date') chooseDate(id);
+    else if (a.dataset.act === 'why') showWhy(id);
     else if (a.dataset.act === 'checked') patch(id, { needs_check: false }).then(() => toast('Marked as checked')).catch(() => toast('That did not save.'));
     else setStatus(id, a.dataset.act);
   }
