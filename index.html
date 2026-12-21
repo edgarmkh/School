@@ -60,6 +60,11 @@
   .why.conf-1 { background: #d92d20; } .why.conf-2 { background: #f79009; } .why.conf-3 { background: #16a34a; }
   .unsure { padding: 10px 12px; border-radius: 10px; margin: 4px 0 12px; font-size: 15px; }
   .unsure-medium { background: #fef0c7; color: #7a2e0e; } .unsure-low { background: #fee4e2; color: #7a271a; }
+  .linkbtn { background: none; border: 0; padding: 0; color: var(--brand); font: 600 14px/1.4 inherit; font-family: inherit; cursor: pointer; }
+  .sheet.wide { max-width: 640px; max-height: 85vh; display: flex; flex-direction: column; }
+  .email-meta { white-space: pre-line; color: #667085; font-size: 13px; margin-bottom: 8px; }
+  .email-text { white-space: pre-wrap; overflow-y: auto; flex: 1; font-size: 15px; line-height: 1.5; border-top: 1px solid #e3e7ee; padding-top: 10px; margin-bottom: 8px; -webkit-overflow-scrolling: touch; }
+  .sheet a.mail { color: #1f4e79; }
   .why-body p { margin: 6px 0 10px; font-size: 15px; }
   .badges { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
   .dpill { font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 9px; color: #fff; background: #475467; white-space: nowrap; }
@@ -285,10 +290,12 @@ function card(it) {
 
   const src = it.source || {};
   const atts = (src.attachments || []).map(a =>
-    `<p>📎 ${esc(a.name || 'attachment')}${a.summary ? ': ' + esc(a.summary) : ''}${a.readable === false ? ' <span class="bad">(could not read, please open the email)</span>' : ''}</p>`).join('');
+    `<p>📎 ${a.url ? `<a class="mail" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name || 'attachment')}</a>` : esc(a.name || 'attachment')}${a.summary ? ': ' + esc(a.summary) : ''}${a.readable === false ? ' <span class="bad">(the agent could not read this one)</span>' : ''}</p>`).join('');
+  const hasText = !!(src.body_text || src.body_url);
   const unreadable = (src.attachments || []).some(a => a.readable === false);
   const info = [
     src.subject && `<p>Subject: <b>${esc(src.subject)}</b></p>`,
+    hasText && `<p><button class="linkbtn" data-act="email">✉️ Read the email</button></p>`,
     atts,
     src.from && `<p>From: ${esc(src.from)}</p>`,
     src.received_at && `<p>Received: ${esc(new Date(src.received_at).toLocaleDateString('en-GB', { timeZone: TZ, weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }))}</p>`
@@ -314,13 +321,36 @@ function card(it) {
       ${parts.length ? `<div class="meta">${parts.join('')}</div>` : ''}
       ${it.prepare ? `<div class="prep">${esc(it.prepare)}</div>` : ''}
       ${unreadable ? '<div class="meta bad">An attachment could not be read</div>' : ''}
-      <details><summary>Source${gmailLink(src) ? ' · ' + mailLinkHtml(src, 'Open in Gmail ↗') : ''}</summary>${info}</details>
+      <details><summary>Source${hasText ? ' · <button class="linkbtn" data-act="email">Read email</button>'
+        : gmailLink(src) ? ' · ' + mailLinkHtml(src, 'Open in Gmail ↗') : ''}</summary>${info}</details>
       <div class="actions">${btns}</div>
     </div>
     <div class="side">
       <button class="why conf-${lvl}" data-act="why" title="Why this selection (confidence: ${esc(it.confidence)})">i</button>
     </div>
   </div>`;
+}
+
+async function showEmail(id) {
+  const it = items.find(x => x.id === id);
+  const src = it.source || {};
+  let text = src.body_text;
+  if (!text && src.body_url) {
+    try { text = await (await fetch(src.body_url)).text(); } catch (e) { text = 'Could not load the email text.'; }
+  }
+  const m = sheet(src.subject || 'Email', [{ label: 'Close' }]);
+  m.querySelector('.sheet').classList.add('wide');
+  const meta = document.createElement('div');
+  meta.className = 'email-meta';
+  meta.textContent = [src.from && 'From: ' + src.from, src.received_at && 'Received: ' +
+    new Date(src.received_at).toLocaleDateString('en-GB', { timeZone: TZ, weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })].filter(Boolean).join('\n');
+  const body = document.createElement('div');
+  body.className = 'email-text';
+  body.textContent = text || '';
+  const atts = (src.attachments || []).filter(a => a.url);
+  const links = document.createElement('div');
+  links.innerHTML = atts.map(a => `<p>📎 <a class="mail" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name)}</a></p>`).join('');
+  m.querySelector('h3').after(meta, body, links);
 }
 
 function showWhy(id) {
@@ -429,6 +459,7 @@ document.addEventListener('click', (e) => {
     if (a.dataset.act === 'child') chooseChild(id);
     else if (a.dataset.act === 'date') chooseDate(id);
     else if (a.dataset.act === 'why') showWhy(id);
+    else if (a.dataset.act === 'email') { e.preventDefault(); showEmail(id); }
     else if (a.dataset.act === 'checked') patch(id, { needs_check: false }).then(() => toast('Marked as checked')).catch(() => toast('That did not save.'));
     else setStatus(id, a.dataset.act);
   }

@@ -33,3 +33,12 @@ Items with `needs_check: true` show the reason (`check_reason` if the agent send
 
 ## Confidence
 `confidence_reason` (optional, `unsure_about` also accepted): for `medium` or `low` confidence, one short line on the single thing the agent is least sure of. It's shown at the top of the ⓘ pop-up. The ⓘ is green/orange/red for high/medium/low.
+
+## Email text and attachments
+Stored per email in `school-tracker-private/files/<gmail_message_id>/`, outside the website folder.
+- Upload (agent, `X-Agent-Key`): `POST /api/files?msg=<gmail_message_id>` or `?item_id=<item id>`, as multipart with field `file` (`curl -F file=@path`), or raw bytes as the body plus `&name=<file name>`. Max 25 MB per file. Re-uploading the same name replaces it.
+- Email text: send `source.body_text` with the item, or upload it as a file named `_email.txt`.
+- Files whose name matches `source.attachments[].name` get a `url` in `GET /api/items`; other uploaded files are added to the list.
+- `GET /api/files?msg=<id>&name=<file>` opens a file (PDFs, images and text inline, other types download). `GET /api/files?msg=<id>` lists them.
+- When the 30-day clean-up deletes the last item from an email, its files are deleted too.
+- The page shows "Read email" (text plus attachment links) when it has the email text, and falls back to the Gmail link only when it doesn't.

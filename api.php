@@ -13,6 +13,7 @@
 // (api.php, api.php?id=<id>) for hosts without rewrites.
 
 require __DIR__ . '/config.php';
+require __DIR__ . '/lib_files.php';
 date_default_timezone_set(APP_TZ);
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -141,6 +142,7 @@ function clean_item(array $in): array {
             'from' => str($src['from'] ?? null, 200),
             'received_at' => str($src['received_at'] ?? null, 40),
             'attachments' => $atts,
+            'body_text' => str($src['body_text'] ?? null, 100000),
         ],
     ], null];
 }
@@ -192,8 +194,17 @@ $id = isset($_GET['id']) && $_GET['id'] !== '' ? rawurldecode($_GET['id']) : nul
 if ($method === 'GET') {
     [$fh, $items] = load_locked();
     $changed = false;
+    $before = $items;
     $items = housekeep($items, $changed);
-    if ($changed) save_unlock($fh, $items); else unlock($fh);
+    if ($changed) {
+        save_unlock($fh, $items);
+        // Delete stored files of emails that no longer have any item.
+        $left = array_flip(array_filter(array_map(fn($i) => $i['source']['gmail_message_id'] ?? null, $items)));
+        foreach ($before as $old) {
+            $m = safe_msg_id($old['source']['gmail_message_id'] ?? '');
+            if ($m && !isset($left[$m])) delete_files($m);
+        }
+    } else unlock($fh);
     $status = $_GET['status'] ?? null;
     $since = isset($_GET['since']) ? strtotime($_GET['since']) : null;
     if (isset($_GET['since']) && $since === false) fail('since must be an ISO time');
@@ -203,6 +214,24 @@ if ($method === 'GET') {
         if ($since && strtotime($it['updated_at']) < $since) return false;
         return true;
     }));
+    // Link stored files: attachments get a url when their file is here; extra files are listed too.
+    foreach ($items as &$it) {
+        $m = safe_msg_id($it['source']['gmail_message_id'] ?? '');
+        $files = $m ? list_files($m) : [];
+        $byName = [];
+        foreach ($files as $f) $byName[$f['name']] = $f;
+        foreach ($it['source']['attachments'] as &$a) {
+            $n = safe_file_name($a['name'] ?? '');
+            if ($n && isset($byName[$n])) { $a['url'] = $byName[$n]['url']; unset($byName[$n]); }
+        }
+        unset($a);
+        if (isset($byName[BODY_FILE])) {
+            if (empty($it['source']['body_text'])) $it['source']['body_url'] = $byName[BODY_FILE]['url'];
+            unset($byName[BODY_FILE]);
+        }
+        foreach ($byName as $f) $it['source']['attachments'][] = ['name' => $f['name'], 'summary' => null, 'readable' => true, 'url' => $f['url']];
+    }
+    unset($it);
     out(['ok' => true, 'items' => $items, 'server_time' => now_iso()]);
 }
 

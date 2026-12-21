@@ -3,13 +3,15 @@ DirectoryIndex index.html
 <IfModule mod_headers.c>
   Header set X-Robots-Tag "noindex, nofollow"
 </IfModule>
-<FilesMatch "^(config\.php|README\.md|\.gitignore)$">
+<FilesMatch "^(config\.php|lib_files\.php|README\.md|\.gitignore)$">
   Require all denied
 </FilesMatch>
 <IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteCond %{HTTPS} off
   RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+  RewriteRule ^api/files/?$ files.php [L,QSA]
+  RewriteRule ^api/attachments/?$ files.php [L,QSA]
   RewriteRule ^api/items/?$ api.php [L,QSA]
   RewriteRule ^api/items/(.+)$ api.php?id=$1 [L,QSA,B]
 </IfModule>
