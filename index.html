@@ -306,9 +306,9 @@ function card(it) {
     `<p>📎 ${esc(a.name || 'attachment')}${a.summary ? ': ' + esc(a.summary) : ''}${a.readable === false ? ' <span class="bad">(could not read, please open the email)</span>' : ''}</p>`).join('');
   const unreadable = (src.attachments || []).some(a => a.readable === false);
   const info = [
-    src.subject && `<p>Email: <b>${esc(src.subject)}</b></p>`,
-    (src.from || src.received_at) && `<p>${esc(src.from || '')}${src.received_at ? ' · ' + esc(new Date(src.received_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })) : ''}</p>`,
-    atts
+    src.subject && `<p>Subject: <b>${esc(src.subject)}</b></p>`,
+    atts,
+    (src.from || src.received_at) && `<p>From: ${esc(src.from || 'unknown')}${src.received_at ? ' · received ' + esc(new Date(src.received_at).toLocaleDateString('en-GB', { timeZone: TZ, weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })) : ''}</p>`
   ].filter(Boolean).join('');
 
   const btns = it.status === 'open'
