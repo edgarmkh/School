@@ -105,6 +105,10 @@ const TYPE_NAMES = { event: 'Event', deadline: 'Deadline', form: 'Form', payment
 const API = 'api.php';
 const TZ = 'Asia/Dubai';
 
+// The Gmail iPhone app can't be opened at one specific email, so on iPhone/iPad the
+// "Gmail app" link copies the email's subject and opens the app, ready to paste into search.
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
 // Link to the original email. Prefer the link the agent sends; otherwise build one from the message id.
 function gmailLink(src) {
   if (src.gmail_url && src.gmail_url.startsWith('https://mail.google.com/')) return src.gmail_url;
@@ -253,7 +257,9 @@ function card(it) {
     <div class="meta">${parts.join('')}</div>
     ${it.prepare ? `<div class="prep">${esc(it.prepare)}</div>` : ''}
     ${unreadable ? '<div class="meta bad">An attachment could not be read</div>' : ''}
-    <details><summary>Source${gmailLink(src) ? ` · <a class="mail" href="${esc(gmailLink(src))}" target="_blank" rel="noopener">Open email ↗</a>` : ''}</summary>${info}</details>
+    <details><summary>Source${gmailLink(src) ? (IOS
+      ? ` · <a class="mail" href="googlegmail://" data-subject="${esc(src.subject || '')}">Gmail app ↗</a> · <a class="mail" href="${esc(gmailLink(src))}" target="_blank" rel="noopener">Browser ↗</a>`
+      : ` · <a class="mail" href="${esc(gmailLink(src))}" target="_blank" rel="noopener">Open email ↗</a>`) : ''}</summary>${info}</details>
     <div class="actions">${btns}</div>
   </div>`;
 }
@@ -304,6 +310,13 @@ document.addEventListener('click', (e) => {
   if (t) { tab = t.dataset.tab; render(); window.scrollTo(0, 0); return; }
   const f = e.target.closest('[data-f]');
   if (f) { childFilter = f.dataset.f; render(); return; }
+  const g = e.target.closest('a[data-subject]');
+  if (g) {
+    const subj = g.dataset.subject;
+    if (subj && navigator.clipboard) navigator.clipboard.writeText(subj).catch(() => {});
+    if (subj) toast('Subject copied. Paste it into Gmail search.');
+    return; // the link itself opens the Gmail app
+  }
   const a = e.target.closest('[data-act]');
   if (a) {
     const id = a.closest('.card').dataset.id;
