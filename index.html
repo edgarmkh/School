@@ -48,9 +48,12 @@
   .card.needs { background: var(--warn); border-color: var(--warn-line); }
   .card { display: flex; gap: 10px; }
   .cbody { flex: 1; min-width: 0; }
-  .tags { display: grid; grid-template-columns: repeat(3, 88px); gap: 6px; margin-bottom: 8px; }
-  .tags > * { box-sizing: border-box; height: 22px; line-height: 20px; font-size: 11px !important; font-weight: 600;
-    text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px !important;
+  .tags { display: grid; grid-template-columns: repeat(3, 96px); gap: 6px; margin-bottom: 8px; align-items: stretch; }
+  .tags > * { -webkit-appearance: none; appearance: none; box-sizing: border-box; margin: 0 !important;
+    height: 26px !important; min-height: 26px; max-height: 26px; padding: 0 6px !important;
+    display: flex !important; align-items: center; justify-content: center;
+    font: 600 12px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+    overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
     border-radius: 999px; border: 1px solid transparent; }
   .tags > .d-none { border: 1px dashed #d92d20 !important; }
   .tpill { background: var(--bg); color: var(--ink); border-color: var(--line) !important; }
