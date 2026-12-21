@@ -4,7 +4,7 @@
 //
 //   GET   /api/items[?since=ISO&status=open]  list items (open to anyone with the link)
 //   POST  /api/items                          agent only (X-Agent-Key header): array of items, upsert by id
-//   PATCH /api/items/<id>                     page: {"status": "...", "child": "...", "by": "name"}
+//   PATCH /api/items/<id>                     page: {"status": "...", "child": "...", "due_date": "YYYY-MM-DD", "by": "name"}
 //
 // Housekeeping runs on every list request: completed/dismissed items are deleted 30 days after
 // the later of their last date and their status change. Open items stay open, even past their date. New items whose dates are all past are skipped.
@@ -234,6 +234,11 @@ if ($method === 'POST' && $id === null) {
                 $merged['needs_check'] = $old['needs_check'];
             }
             $merged['child_set_by'] = $old['child_set_by'] ?? null;
+            if (!empty($old['date_set_by'])) {
+                // A date a person set on the page wins over the agent's.
+                $merged['due_date'] = $old['due_date'];
+            }
+            $merged['date_set_by'] = $old['date_set_by'] ?? null;
             $merged['created_at'] = $old['created_at'];
             $merged['updated_at'] = $now;
             $items[$byId[$item['id']]] = $merged;
@@ -262,7 +267,9 @@ if (($method === 'PATCH' || $method === 'POST') && $id !== null) {
     $by = str($b['by'] ?? null, 40) ?? 'someone';
     if (isset($b['status']) && !in_array($b['status'], STATUSES, true)) fail('bad status');
     if (isset($b['child']) && !in_array($b['child'], CHILDREN, true)) fail('bad child');
-    if (!isset($b['status']) && !isset($b['child'])) fail('send status or child');
+    $hasDate = array_key_exists('due_date', $b);
+    if ($hasDate && $b['due_date'] !== null && !date_or_null($b['due_date'])) fail('due_date must be YYYY-MM-DD');
+    if (!isset($b['status']) && !isset($b['child']) && !$hasDate) fail('send status, child or due_date');
 
     [$fh, $items] = load_locked();
     foreach ($items as $i => $it) {
@@ -277,6 +284,10 @@ if (($method === 'PATCH' || $method === 'POST') && $id !== null) {
             $it['child'] = $b['child'];
             $it['child_set_by'] = $by;
             if ($b['child'] !== 'unclear') $it['needs_check'] = false;
+        }
+        if ($hasDate) {
+            $it['due_date'] = date_or_null($b['due_date']);
+            $it['date_set_by'] = $by;
         }
         $it['updated_at'] = $now;
         $items[$i] = $it;

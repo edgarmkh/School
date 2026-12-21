@@ -50,6 +50,9 @@
   .title { font-weight: 600; font-size: 16px; }
   .badges { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
   .dpill { font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 9px; color: #fff; background: #475467; white-space: nowrap; }
+  button.dpill { border: 0; cursor: pointer; font-family: inherit; }
+  .d-none { background: #fff; color: #d92d20 !important; border: 1.5px dashed #d92d20 !important; }
+  .sheet input[type=date] { text-align: left; min-height: 48px; -webkit-appearance: none; }
   .d-urgent { background: #d92d20; } .d-soon { background: #dc6803; } .d-later { background: #475467; } .d-past { background: #98a2b3; }
   html, body { overscroll-behavior-y: contain; }
   #ptr { height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 8px;
@@ -224,6 +227,22 @@ function chooseChild(id) {
   ]);
 }
 
+function chooseDate(id) {
+  const it = items.find(x => x.id === id);
+  const m = sheet(badgeDate(it) ? 'Change the date' : 'Add a date', [
+    { label: 'Save', primary: true, keep: true, onClick: (m) => {
+        const v = m.querySelector('input').value;
+        if (!v) return;
+        m.remove();
+        patch(id, { due_date: v }).then(() => toast('Date saved')).catch(() => toast('That did not save.'));
+      } },
+    { label: 'Cancel' }
+  ]);
+  const inp = document.createElement('input');
+  inp.type = 'date'; inp.value = badgeDate(it) || todayStr();
+  m.querySelector('h3').after(inp);
+}
+
 function askName(force) {
   const m = sheet(force ? 'Who is using this phone?' : 'Change name', [
     { input: 'Your first name', value: me() },
@@ -286,13 +305,13 @@ function card(it) {
 function badgeDate(it) { return it.due_date || it.event_date || null; }
 function dateBadge(it) {
   const d = badgeDate(it);
-  if (!d) return '';
+  if (!d) return it.status === 'open' ? '<button class="dpill d-none" data-act="date">+ Add date</button>' : '';
   const n = daysUntil(d);
   const cls = it.status !== 'open' ? 'd-past' : n <= 2 ? 'd-urgent' : n <= 7 ? 'd-soon' : 'd-later';
   const dt = new Date(d + 'T00:00:00');
   const label = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][dt.getDay()] + ' ' + String(dt.getDate()).padStart(2, '0') + ' ' +
     ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][dt.getMonth()];
-  return `<span class="dpill ${cls}">${esc(label)}</span>`;
+  return `<button class="dpill ${cls}" data-act="date" title="Change date">${esc(label)}</button>`;
 }
 
 function group(title, list, cls) {
@@ -316,7 +335,7 @@ function render() {
 
   let html = '';
   if (tab === 'open') {
-    // One list, nearest date first (the date on the badge), items without a date at the end.
+    // Items without a date first (so they aren't missed), then nearest date first (the date on the badge).
     // "Needs your check" items stay in date order and are highlighted instead of grouped.
     const today = todayStr();
     const wk = new Date(Date.parse(today) + 7 * 86400000).toISOString().slice(0, 10);
@@ -326,7 +345,7 @@ function render() {
     const week = sorted.filter(i => badgeDate(i) && badgeDate(i) >= today && badgeDate(i) <= wk);
     const later = sorted.filter(i => badgeDate(i) && badgeDate(i) > wk);
     const nodate = sorted.filter(i => !badgeDate(i));
-    html = group('Date passed', passed, 'check') + group('Next 7 days', week) + group('Later', later) + group('No date', nodate);
+    html = group('No date yet', nodate, 'check') + group('Date passed', passed, 'check') + group('Next 7 days', week) + group('Later', later);
     if (!list.length) html = '<div class="empty">Nothing open. New items from school emails will appear here.</div>';
   } else {
     if (sortBy === 'deadline') list.sort((a, b) => (badgeDate(a) || '9999').localeCompare(badgeDate(b) || '9999'));
@@ -358,7 +377,9 @@ document.addEventListener('click', (e) => {
   const a = e.target.closest('[data-act]');
   if (a) {
     const id = a.closest('.card').dataset.id;
-    if (a.dataset.act === 'child') chooseChild(id); else setStatus(id, a.dataset.act);
+    if (a.dataset.act === 'child') chooseChild(id);
+    else if (a.dataset.act === 'date') chooseDate(id);
+    else setStatus(id, a.dataset.act);
   }
 });
 $('#who').onclick = () => askName(false);
