@@ -75,6 +75,20 @@
   .sheet textarea { display: block; width: 100%; margin: 8px 0 4px; padding: 10px; font: 15px/1.4 inherit; font-family: inherit;
     border-radius: 10px; border: 1px solid #d0d5dd; background: #fff; color: inherit; resize: vertical; }
   @media (prefers-color-scheme: dark) { .fb-item { background: #3a4656; } .sheet textarea { background: #3a4656; border-color: #4a5668; } }
+  .viewer { position: fixed; inset: 0; z-index: 50; background: #111; display: flex; flex-direction: column; }
+  .vbar { flex: none; display: flex; align-items: center; gap: 8px; padding: calc(8px + env(safe-area-inset-top)) 10px 8px 14px;
+    background: rgba(20,20,20,.96); color: #fff; }
+  .vname { flex: 1; min-width: 0; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vbtn { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; background: rgba(255,255,255,.16); color: #fff;
+    font: 600 20px/36px -apple-system, sans-serif; text-align: center; text-decoration: none; cursor: pointer; padding: 0; }
+  .vclose { background: rgba(255,255,255,.28); font-size: 18px; }
+  .vbody { flex: 1; overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; touch-action: pan-x pan-y; }
+  .vpages { width: 100%; padding-bottom: env(safe-area-inset-bottom); }
+  .vpage { position: relative; margin: 0 auto 8px; }
+  .vpage canvas { margin: 0 !important; }
+  .vlink { position: absolute; display: block; }
+  .vpages canvas, .vpages img { display: block; width: 100%; height: auto; margin: 0 auto 8px; background: #fff; }
+  .vmsg { color: #ddd; text-align: center; padding: 40px 20px; }
   .why-body p { margin: 6px 0 10px; font-size: 15px; }
   .badges { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
   .dpill { font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 9px; color: #fff; background: #475467; white-space: nowrap; }
@@ -318,7 +332,7 @@ function card(it) {
 
   const src = it.source || {};
   const atts = (src.attachments || []).map(a =>
-    `<p>📎 ${a.url ? `<a class="mail" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name || 'attachment')}</a>` : esc(a.name || 'attachment')}${a.summary ? ': ' + esc(a.summary) : ''}${a.readable === false ? ' <span class="bad">(the agent could not read this one)</span>' : ''}</p>`).join('');
+    `<p>📎 ${a.url ? `<a class="mail att" href="${esc(a.url)}" data-name="${esc(a.name || 'attachment')}">${esc(a.name || 'attachment')}</a>` : esc(a.name || 'attachment')}${a.summary ? ': ' + esc(a.summary) : ''}${a.readable === false ? ' <span class="bad">(the agent could not read this one)</span>' : ''}</p>`).join('');
   const hasText = !!(src.body_text || src.body_url);
   const unreadable = (src.attachments || []).some(a => a.readable === false);
   const info = [
@@ -358,6 +372,86 @@ function card(it) {
   </div>`;
 }
 
+// ---- Attachment viewer: full screen, with a close button that always stays in the top-right corner ----
+// PDFs are drawn with pdf.js (self-hosted in vendor/pdfjs) so they work the same on iPhone and Android.
+let pdfjsLib = null;
+async function loadPdfJs() {
+  if (pdfjsLib) return pdfjsLib;
+  pdfjsLib = await import('./vendor/pdfjs/pdf.min.js');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('vendor/pdfjs/pdf.worker.min.js', location.href).href;
+  return pdfjsLib;
+}
+
+function openViewer(url, name) {
+  const v = document.createElement('div');
+  v.className = 'viewer';
+  v.innerHTML = `<div class="vbar">
+      <span class="vname">${esc(name)}</span>
+      <button class="vbtn" data-z="-1" aria-label="Zoom out">−</button>
+      <button class="vbtn" data-z="1" aria-label="Zoom in">+</button>
+      <a class="vbtn" href="${esc(url)}" download="${esc(name)}" aria-label="Download">⤓</a>
+      <button class="vbtn vclose" aria-label="Close">✕</button>
+    </div><div class="vbody"><div class="vpages"><div class="vmsg">Loading…</div></div></div>`;
+  const pages = v.querySelector('.vpages');
+  let zoom = 1;
+  const applyZoom = () => { pages.style.width = (zoom * 100) + '%'; };
+  v.querySelectorAll('[data-z]').forEach(b => b.onclick = () => {
+    zoom = Math.min(4, Math.max(1, zoom + Number(b.dataset.z) * 0.5)); applyZoom();
+  });
+  const close = () => { v.remove(); unlockScroll(); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  v.querySelector('.vclose').onclick = close;
+  document.addEventListener('keydown', onKey);
+  lockScroll();
+  document.body.appendChild(v);
+
+  const ext = (name.split('.').pop() || '').toLowerCase();
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp', 'heic'].includes(ext)) {
+    pages.innerHTML = `<img src="${esc(url)}" alt="${esc(name)}">`;
+  } else if (ext === 'pdf') {
+    (async () => {
+      try {
+        const lib = await loadPdfJs();
+        const doc = await lib.getDocument({ url, isEvalSupported: false,
+          standardFontDataUrl: new URL('vendor/pdfjs/standard_fonts/', location.href).href,
+          wasmUrl: new URL('vendor/pdfjs/wasm/', location.href).href }).promise;
+        pages.innerHTML = '';
+        const width = v.querySelector('.vbody').clientWidth;
+        for (let n = 1; n <= doc.numPages; n++) {
+          if (!v.isConnected) return;
+          const page = await doc.getPage(n);
+          const base = page.getViewport({ scale: 1 });
+          // Draw sharp enough to zoom in 2x.
+          const scale = (width / base.width) * Math.min(3, (window.devicePixelRatio || 1) * 2);
+          const vp = page.getViewport({ scale });
+          const wrap = document.createElement('div');
+          wrap.className = 'vpage';
+          const c = document.createElement('canvas');
+          c.width = vp.width; c.height = vp.height;
+          wrap.appendChild(c);
+          pages.appendChild(wrap);
+          await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+          // Keep the PDF's own links (such as "Click here to book") tappable.
+          for (const a of await page.getAnnotations()) {
+            if (a.subtype !== 'Link' || !a.url || !/^https?:|^mailto:/i.test(a.url)) continue;
+            const [x1, y1, x2, y2] = vp.convertToViewportRectangle(a.rect);
+            const l = document.createElement('a');
+            l.className = 'vlink'; l.href = a.url; l.target = '_blank'; l.rel = 'noopener';
+            Object.assign(l.style, {
+              left: (Math.min(x1, x2) / vp.width * 100) + '%', top: (Math.min(y1, y2) / vp.height * 100) + '%',
+              width: (Math.abs(x2 - x1) / vp.width * 100) + '%', height: (Math.abs(y2 - y1) / vp.height * 100) + '%' });
+            wrap.appendChild(l);
+          }
+        }
+      } catch (e) {
+        pages.innerHTML = '<div class="vmsg">Could not show this PDF here. Use ⤓ to download it.</div>';
+      }
+    })();
+  } else {
+    pages.innerHTML = '<div class="vmsg">This file type can\'t be shown here. Tap ⤓ to download it.</div>';
+  }
+}
+
 async function showEmail(id) {
   const it = items.find(x => x.id === id);
   const src = it.source || {};
@@ -376,7 +470,7 @@ async function showEmail(id) {
   body.textContent = text || '';
   const atts = (src.attachments || []).filter(a => a.url);
   const links = document.createElement('div');
-  links.innerHTML = atts.map(a => `<p>📎 <a class="mail" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.name)}</a></p>`).join('');
+  links.innerHTML = atts.map(a => `<p>📎 <a class="mail att" href="${esc(a.url)}" data-name="${esc(a.name)}">${esc(a.name)}</a></p>`).join('');
   m.querySelector('h3').after(meta, body, links);
 }
 
@@ -487,6 +581,8 @@ function render() {
 document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-tab]');
   if (t) { tab = t.dataset.tab; render(); window.scrollTo(0, 0); return; }
+  const att = e.target.closest('a.att');
+  if (att) { e.preventDefault(); openViewer(att.getAttribute('href'), att.dataset.name || 'attachment'); return; }
   const so = e.target.closest('[data-sort]');
   if (so) { sortBy = so.dataset.sort; localStorage.setItem('sortBy', sortBy); render(); return; }
   const f = e.target.closest('[data-f]');

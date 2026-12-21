@@ -49,3 +49,6 @@ Each item can carry `feedback`: `[{id, text, at, status: "waiting"|"applied"|"no
 - Page: `POST /api/items/<id>` with `{"feedback": "text"}` (max 2000 chars, 20 notes per item).
 - Agent: `GET /api/items?feedback=waiting` lists items with waiting notes. After acting, `POST /api/items/<id>` with header `X-Agent-Key` and `{"feedback_id": "fb-…", "feedback_status": "applied"|"not_applied", "reply": "one line"}`.
 - Agent re-sends of an item keep its feedback. Feedback is deleted with its item under the 30-day clean-up.
+
+## Attachment viewer
+Attachments open full screen inside the app with a close (✕), zoom and download bar. PDFs are drawn with pdf.js (legacy build, self-hosted in `vendor/pdfjs/`, Apache-2.0) so they look the same on iPhone and Android; links inside PDFs stay tappable.

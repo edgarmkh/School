@@ -1,6 +1,6 @@
 // Lets the page install to the home screen and open offline with the last page shell.
 // Data always comes from the network (api.php is never cached).
-const CACHE = 'school-tracker-v22';
+const CACHE = 'school-tracker-v23';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png'];
 
 self.addEventListener('install', e => {
@@ -12,7 +12,7 @@ self.addEventListener('activate', e => {
 });
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.pathname.includes('api')) return;
+  if (e.request.method !== 'GET' || url.pathname.includes('api') || url.pathname.includes('files.php')) return;
   // Network first so updates show at once; fall back to the cached shell offline.
   e.respondWith(fetch(e.request).then(r => {
     const copy = r.clone();
